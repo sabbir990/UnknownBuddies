@@ -1,0 +1,619 @@
+import {
+  FRIEND_UNLOCK_SECONDS, MAX_MESSAGE_LENGTH, complementaryRole, isModeId,
+  modeById, normalizeTopic, type LangPref, type Scope,
+} from "@shared/constants";
+import { BANGLA_GIFS, STICKERS, parseMeetLink } from "@shared/content";
+import { containsSevereAbuse, filterPersonalInfo } from "@shared/filter";
+import { getDb } from "./db";
+import {
+  detectCountry, error, hashToken, json, newBuddyCode, newId,
+  readJson, requireAuth, str, type AuthedUser,
+} from "./http";
+import { evaluateClaim, findMatch, type MatchCandidate } from "./matching";
+import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
+import {
+  MAX_MESSAGES_PER_SESSION, REQUEST_TTL_MS, pushEvent, rateLimit,
+  type AppState, type Msg, type RequestRec, type SessionRec,
+} from "./state";
+import { mutate, readState } from "./store";
+
+// ------------------------------------------------------------ helpers
+function boardCounts(state: AppState) {
+  const skills = new Map<string, { skill: string; online: number; waiting: number; modes: Set<string> }>();
+  const ensure = (skill: string) => {
+    const key = normalizeTopic(skill);
+    if (!skills.has(key)) skills.set(key, { skill, online: 0, waiting: 0, modes: new Set() });
+    return skills.get(key)!;
+  };
+  for (const p of Object.values(state.presence)) {
+    if (!p.available) continue;
+    for (const skill of p.skills) ensure(skill).online += 1;
+  }
+  const modeWaiting: Record<string, number> = {};
+  for (const r of Object.values(state.requests)) {
+    if (r.status !== "open") continue;
+    const row = ensure(r.topic);
+    row.waiting += 1;
+    row.modes.add(r.mode);
+    modeWaiting[r.mode] = (modeWaiting[r.mode] || 0) + 1;
+  }
+  return {
+    online: Object.keys(state.presence).length,
+    skills: [...skills.values()]
+      .map((s) => ({ skill: s.skill, online: s.online, waiting: s.waiting, modes: [...s.modes] }))
+      .sort((a, b) => b.online + b.waiting - (a.online + a.waiting)),
+    modeWaiting,
+  };
+}
+
+function sessionActiveMs(sess: SessionRec, now = Date.now()): number {
+  if (sess.endedAt) return sess.activeBaseMs;
+  return sess.activeBaseMs + Math.max(0, now - sess.activeSince);
+}
+
+/** Pause the friend-unlock clock during long silences (>2 min gap). */
+function touchSession(sess: SessionRec, now = Date.now()): void {
+  if (now - sess.lastActivity > 120_000 && !sess.endedAt) {
+    sess.activeBaseMs += Math.max(0, sess.lastActivity - sess.activeSince);
+    sess.activeSince = now;
+  }
+  sess.lastActivity = now;
+}
+
+function sessionView(sess: SessionRec, me: string) {
+  const iAmA = sess.a === me;
+  const now = Date.now();
+  return {
+    id: sess.id,
+    mode: sess.mode,
+    topic: sess.topic,
+    lang: sess.lang,
+    scope: sess.scope,
+    peerId: iAmA ? sess.b : sess.a,
+    peerCode: iAmA ? sess.bCode : sess.aCode,
+    createdAt: sess.createdAt,
+    ended: Boolean(sess.endedAt),
+    endedByMe: sess.endedBy === me,
+    activeMs: sessionActiveMs(sess, now),
+    friendUnlockSeconds: FRIEND_UNLOCK_SECONDS,
+    friendState:
+      sess.friendState === "friends" ? "friends"
+      : sess.friendState === "declined" ? "declined"
+      : sess.friendState === "a_requested" ? (iAmA ? "sent" : "incoming")
+      : sess.friendState === "b_requested" ? (iAmA ? "incoming" : "sent")
+      : "none",
+    peerTyping: (iAmA ? sess.bTypingUntil : sess.aTypingUntil) > now,
+    peerSeenAt: iAmA ? sess.seenByB : sess.seenByA,
+  };
+}
+
+function createSession(
+  state: AppState, notify: Set<string>,
+  x: { id: string; code: string }, y: { id: string; code: string },
+  mode: string, topic: string, lang: LangPref, scope: Scope,
+  friendChat = false,
+): SessionRec {
+  const now = Date.now();
+  const sess: SessionRec = {
+    id: newId("sess_"), a: x.id, b: y.id, aCode: x.code, bCode: y.code,
+    mode, topic, lang, scope, createdAt: now,
+    friendState: friendChat ? "friends" : "none",
+    activeBaseMs: friendChat ? FRIEND_UNLOCK_SECONDS * 1000 : 0,
+    activeSince: now, lastActivity: now,
+    aTypingUntil: 0, bTypingUntil: 0, seenByA: 0, seenByB: 0,
+  };
+  state.sessions[sess.id] = sess;
+  state.messages[sess.id] = [];
+  for (const [user, peer] of [[x, y], [y, x]] as const) {
+    pushEvent(state, user.id, "matched", {
+      sessionId: sess.id, mode, topic, peerCode: peer.code, peerId: peer.id,
+    }, notify);
+  }
+  return sess;
+}
+
+function endSession(state: AppState, notify: Set<string>, sess: SessionRec, by: string): void {
+  if (sess.endedAt) return;
+  sess.activeBaseMs = sessionActiveMs(sess);
+  sess.endedAt = Date.now();
+  sess.endedBy = by;
+  const peer = sess.a === by ? sess.b : sess.a;
+  pushEvent(state, peer, "chat_ended", { sessionId: sess.id }, notify);
+}
+
+function langOf(v: unknown): LangPref {
+  return v === "bn" || v === "en" ? v : "both";
+}
+function scopeOf(v: unknown): Scope {
+  return v === "bd-only" ? "bd-only" : "worldwide";
+}
+
+// ------------------------------------------------------------ handlers
+async function handleIdentity(req: Request): Promise<Response> {
+  const body = await readJson(req);
+  if (body.ageConfirmed !== true) return error("You must confirm you are 18+.", 403);
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0] || "local";
+  const notify = new Set<string>();
+  const allowed = await mutate((s) => rateLimit(s, `identity:${ip}`, 20));
+  void notify;
+  if (!allowed.result) return error("Too many identities created. Try again later.", 429);
+  const id = newId("u_");
+  const secret = newId();
+  const token = `${id}.${secret}`;
+  const code = newBuddyCode();
+  await getDb().createIdentity({ id, code, tokenHash: hashToken(token), createdAt: Date.now() });
+  return json({ id, token, code });
+}
+
+async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
+  const url = new URL(req.url);
+  const sessionId = url.searchParams.get("sessionId") || "";
+  const sinceMsg = Number(url.searchParams.get("sinceMsg") || 0);
+  const state = await readState();
+  const board = boardCounts(state);
+  const events = state.inbox[me.id] || [];
+  const sess = sessionId ? state.sessions[sessionId] : undefined;
+  const inSession = sess && (sess.a === me.id || sess.b === me.id);
+  const messages = inSession
+    ? (state.messages[sess.id] || []).filter((m) => m.at > sinceMsg || sinceMsg === 0)
+    : [];
+  const myRequest = Object.values(state.requests)
+    .filter((r) => r.userId === me.id && r.status === "open")
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const friends = await getDb().listFriends(me.id);
+  return json({
+    serverTime: Date.now(),
+    transport: pusherConfigured() ? "pusher+polling" : "polling",
+    online: board.online,
+    board: board.skills,
+    modeWaiting: board.modeWaiting,
+    events,
+    session: inSession ? sessionView(sess, me.id) : null,
+    messages,
+    myRequest: myRequest
+      ? { id: myRequest.id, mode: myRequest.mode, role: myRequest.role, topic: myRequest.topic, expiresAt: myRequest.expiresAt }
+      : null,
+    friendsOnline: friends.filter((f) => state.presence[f.friendId]).map((f) => f.friendId),
+  });
+}
+
+async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
+  const body = await readJson(req);
+  const skills = Array.isArray(body.skills)
+    ? body.skills.filter((s): s is string => typeof s === "string").map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 30)
+    : [];
+  const available = body.available === true;
+  const country = detectCountry(req);
+  await mutate((s) => {
+    s.presence[me.id] = { id: me.id, code: me.code, country, skills, available, lastSeen: Date.now() };
+  });
+  const state = await readState();
+  const board = boardCounts(state);
+  return json({ online: board.online, board: board.skills, modeWaiting: board.modeWaiting, country });
+}
+
+async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Response> {
+  const body = await readJson(req);
+  const mode = str(body.mode, 40);
+  const role = str(body.role, 40);
+  const topic = str(body.topic, 80).trim();
+  if (!isModeId(mode)) return error("Unknown mode.");
+  if (mode === "kindness-wall") return error("Kindness Wall has no matching — post on the wall instead.");
+  if (!complementaryRole(mode, role)) return error("Unknown role for this mode.");
+  if (!topic) return error("Choose a topic or skill.");
+  const lang = langOf(body.lang);
+  const scope = scopeOf(body.scope);
+  const country = detectCountry(req);
+  const message = filterPersonalInfo(str(body.message, 280)).text;
+  const blocked = await getDb().blockedPairIds(me.id);
+  const notify = new Set<string>();
+
+  const { result } = await mutate((s) => {
+    if (!rateLimit(s, `request:${me.id}`, 15)) return { error: "rate" as const };
+    // One open request per user: replace any previous.
+    for (const r of Object.values(s.requests)) {
+      if (r.userId === me.id && r.status === "open") r.status = "cancelled";
+    }
+    s.presence[me.id] = {
+      ...(s.presence[me.id] || { skills: [], available: false }),
+      id: me.id, code: me.code, country, lastSeen: Date.now(),
+    };
+    const incoming: MatchCandidate = {
+      userId: me.id, mode, role, topicNorm: normalizeTopic(topic), lang, scope, country,
+    };
+    const match = findMatch(incoming, Object.values(s.requests), blocked);
+    if (match) {
+      match.status = "claimed";
+      match.claimedBy = me.id;
+      const sess = createSession(
+        s, notify,
+        { id: match.userId, code: match.code }, { id: me.id, code: me.code },
+        mode, match.topic, lang, scope,
+      );
+      match.sessionId = sess.id;
+      return { matched: true as const, sessionId: sess.id, peerCode: match.code };
+    }
+    const rec: RequestRec = {
+      id: newId("req_"), userId: me.id, code: me.code, mode, role, topic,
+      topicNorm: normalizeTopic(topic), lang, scope, country, message,
+      status: "open", createdAt: Date.now(), expiresAt: Date.now() + REQUEST_TTL_MS,
+      notified: [],
+    };
+    // Notify available buddies who listed this skill (complementary side).
+    for (const p of Object.values(s.presence)) {
+      if (p.id === me.id || !p.available || blocked.has(p.id)) continue;
+      if (!p.skills.some((sk) => normalizeTopic(sk) === rec.topicNorm)) continue;
+      if (scope === "bd-only" && !(country === "BD" && p.country === "BD")) continue;
+      rec.notified.push(p.id);
+      pushEvent(s, p.id, "request_notification", {
+        requestId: rec.id, mode, topic, message, fromCode: me.code,
+        neededRole: complementaryRole(mode, role), expiresAt: rec.expiresAt,
+      }, notify);
+    }
+    s.requests[rec.id] = rec;
+    return { matched: false as const, requestId: rec.id, notified: rec.notified.length, expiresAt: rec.expiresAt };
+  });
+  await notifyUsers(notify);
+  if ("error" in result) return error("Too many requests. Wait a minute.", 429);
+  return json(result);
+}
+
+async function handleClaim(req: Request, me: AuthedUser, requestId: string): Promise<Response> {
+  const body = await readJson(req);
+  const lang = langOf(body.lang);
+  const scope = scopeOf(body.scope);
+  const country = detectCountry(req);
+  const blocked = await getDb().blockedPairIds(me.id);
+  const notify = new Set<string>();
+
+  const { result } = await mutate((s) => {
+    const rec = s.requests[requestId];
+    if (!rec) return { ok: false as const, reason: "not_open" as const };
+    const neededRole = complementaryRole(rec.mode, rec.role) || "";
+    const claimer: MatchCandidate = {
+      userId: me.id, mode: rec.mode, role: neededRole,
+      topicNorm: rec.topicNorm, lang, scope, country,
+    };
+    const outcome = evaluateClaim(rec, claimer, blocked);
+    if (!outcome.ok) return { ok: false as const, reason: outcome.reason };
+    rec.status = "claimed";
+    rec.claimedBy = me.id;
+    const sess = createSession(
+      s, notify,
+      { id: rec.userId, code: rec.code }, { id: me.id, code: me.code },
+      rec.mode, rec.topic, lang, scope,
+    );
+    rec.sessionId = sess.id;
+    // Warm thank-you for everyone else who was notified but arrived late.
+    for (const otherId of rec.notified) {
+      if (otherId === me.id || otherId === rec.userId) continue;
+      pushEvent(s, otherId, "thank_you", { topic: rec.topic, mode: rec.mode }, notify);
+    }
+    return { ok: true as const, sessionId: sess.id, peerCode: rec.code };
+  });
+  await notifyUsers(notify);
+  if (!result.ok) {
+    if (result.reason === "already_claimed") {
+      return json({
+        error: "Someone is already helping them. Thank you for your interest, buddy! 💛",
+        thankYou: true,
+      }, 409);
+    }
+    return error("This request is no longer open.", 409);
+  }
+  return json(result);
+}
+
+async function handleCancelRequest(me: AuthedUser, requestId: string): Promise<Response> {
+  await mutate((s) => {
+    const rec = s.requests[requestId];
+    if (rec && rec.userId === me.id && rec.status === "open") rec.status = "cancelled";
+  });
+  return json({ ok: true });
+}
+
+async function handleMessage(req: Request, me: AuthedUser, sessionId: string): Promise<Response> {
+  const body = await readJson(req);
+  const kind = str(body.kind, 20) || "text";
+  let text = str(body.text, MAX_MESSAGE_LENGTH).trim();
+  if (!text) return error("Empty message.");
+  if (kind === "text") {
+    if (containsSevereAbuse(text)) return error("Message blocked by the safety filter.", 422);
+    text = filterPersonalInfo(text).text;
+  } else if (kind === "gif") {
+    if (!BANGLA_GIFS.some((g) => g.id === text)) return error("Unknown GIF.");
+  } else if (kind === "sticker") {
+    if (!STICKERS.some((s) => s.id === text)) return error("Unknown sticker.");
+  } else if (kind === "meet") {
+    // The one link exception: only real meet.google.com links (or "new").
+    if (text !== "new") {
+      const link = parseMeetLink(text);
+      if (!link) return error("That is not a valid Google Meet link.", 422);
+      text = link;
+    }
+  } else {
+    return error("Unknown message kind.");
+  }
+  const notify = new Set<string>();
+  const { result } = await mutate((s) => {
+    const sess = s.sessions[sessionId];
+    if (!sess || (sess.a !== me.id && sess.b !== me.id)) return { error: "not_found" as const };
+    if (sess.endedAt) return { error: "ended" as const };
+    if (!rateLimit(s, `msg:${me.id}`, 90)) return { error: "rate" as const };
+    touchSession(sess);
+    const msg: Msg = {
+      id: newId("m_"), sessionId, from: me.id,
+      kind: kind as Msg["kind"], text, at: Date.now(),
+    };
+    const list = (s.messages[sessionId] ||= []);
+    list.push(msg);
+    if (list.length > MAX_MESSAGES_PER_SESSION) list.splice(0, list.length - MAX_MESSAGES_PER_SESSION);
+    const peer = sess.a === me.id ? sess.b : sess.a;
+    pushEvent(s, peer, "message", { sessionId }, notify);
+    return { message: msg };
+  });
+  await notifyUsers(notify);
+  if ("error" in result) {
+    return error(
+      result.error === "rate" ? "Slow down a little." : "Chat is not active.",
+      result.error === "rate" ? 429 : 409,
+    );
+  }
+  return json(result);
+}
+
+async function handleSessionAction(
+  req: Request, me: AuthedUser, sessionId: string, action: string,
+): Promise<Response> {
+  const body = await readJson(req);
+  const notify = new Set<string>();
+  let friendPair: { a: string; b: string; mode: string; topic: string } | null = null;
+
+  const { result } = await mutate((s) => {
+    const sess = s.sessions[sessionId];
+    if (!sess || (sess.a !== me.id && sess.b !== me.id)) return { error: "not_found" as const };
+    const peer = sess.a === me.id ? sess.b : sess.a;
+    const now = Date.now();
+    switch (action) {
+      case "typing": {
+        if (sess.a === me.id) sess.aTypingUntil = now + 4000; else sess.bTypingUntil = now + 4000;
+        pushEvent(s, peer, "typing", { sessionId }, notify);
+        return { ok: true as const };
+      }
+      case "seen": {
+        if (sess.a === me.id) sess.seenByA = now; else sess.seenByB = now;
+        return { ok: true as const };
+      }
+      case "reaction": {
+        const msg = (s.messages[sessionId] || []).find((m) => m.id === str(body.messageId, 60));
+        if (msg) msg.reaction = str(body.emoji, 8) || "❤️";
+        pushEvent(s, peer, "message", { sessionId }, notify);
+        return { ok: true as const };
+      }
+      case "end": {
+        endSession(s, notify, sess, me.id);
+        return { ok: true as const };
+      }
+      case "friend": {
+        const act = str(body.action, 20);
+        const unlocked = sessionActiveMs(sess, now) >= FRIEND_UNLOCK_SECONDS * 1000;
+        if (act === "request") {
+          if (!unlocked && sess.friendState !== "friends") return { error: "locked" as const };
+          if (sess.friendState === "none" || sess.friendState === "declined") {
+            sess.friendState = sess.a === me.id ? "a_requested" : "b_requested";
+            pushEvent(s, peer, "friend_request", { sessionId }, notify);
+          }
+          return { ok: true as const, friendState: sess.friendState };
+        }
+        if (act === "accept") {
+          const incoming =
+            (sess.friendState === "a_requested" && sess.b === me.id) ||
+            (sess.friendState === "b_requested" && sess.a === me.id);
+          if (!incoming) return { error: "no_request" as const };
+          sess.friendState = "friends";
+          friendPair = { a: sess.a, b: sess.b, mode: sess.mode, topic: sess.topic };
+          pushEvent(s, peer, "friend_added", { sessionId, friendId: me.id }, notify);
+          pushEvent(s, me.id, "friend_added", { sessionId, friendId: peer }, notify);
+          return { ok: true as const, friendState: "friends" as const };
+        }
+        if (act === "decline") {
+          sess.friendState = "declined";
+          pushEvent(s, peer, "friend_declined", { sessionId }, notify);
+          return { ok: true as const };
+        }
+        return { error: "bad_action" as const };
+      }
+      default:
+        return { error: "unknown" as const };
+    }
+  });
+  if (friendPair) {
+    const fp = friendPair as { a: string; b: string; mode: string; topic: string };
+    await getDb().addFriendship(fp.a, fp.b, fp.mode, fp.topic);
+  }
+  await notifyUsers(notify);
+  if ("error" in result) {
+    return error(
+      result.error === "locked"
+        ? `Friend unlock opens after ${FRIEND_UNLOCK_SECONDS / 60}:00 of active chat.`
+        : "Action not available.",
+      409,
+    );
+  }
+  return json(result);
+}
+
+async function handleReport(req: Request, me: AuthedUser): Promise<Response> {
+  const body = await readJson(req);
+  const sessionId = str(body.sessionId, 60);
+  const reason = str(body.reason, 40) || "other";
+  const state = await readState();
+  const sess = state.sessions[sessionId];
+  if (!sess || (sess.a !== me.id && sess.b !== me.id)) return error("Chat not found.", 404);
+  const reportedId = sess.a === me.id ? sess.b : sess.a;
+  const snapshot = (state.messages[sessionId] || []).slice(-50)
+    .map((m) => ({ from: m.from === me.id ? "reporter" : "reported", kind: m.kind, text: m.text, at: m.at }));
+  await getDb().addReport({
+    id: newId("rep_"), reporterId: me.id, reportedId, reason,
+    mode: sess.mode, topic: sess.topic, messages: snapshot,
+    at: Date.now(), status: "open",
+  });
+  const notify = new Set<string>();
+  await mutate((s) => {
+    const live = s.sessions[sessionId];
+    if (live) endSession(s, notify, live, me.id);
+  });
+  await notifyUsers(notify);
+  return json({ ok: true });
+}
+
+async function handleBlock(req: Request, me: AuthedUser): Promise<Response> {
+  const body = await readJson(req);
+  let blockedId = str(body.userId, 80);
+  const sessionId = str(body.sessionId, 60);
+  const state = await readState();
+  if (!blockedId && sessionId) {
+    const sess = state.sessions[sessionId];
+    if (sess && (sess.a === me.id || sess.b === me.id)) {
+      blockedId = sess.a === me.id ? sess.b : sess.a;
+    }
+  }
+  if (!blockedId || blockedId === me.id) return error("Nothing to block.");
+  await getDb().addBlock(me.id, blockedId);
+  await getDb().removeFriendship(me.id, blockedId);
+  const notify = new Set<string>();
+  await mutate((s) => {
+    for (const sess of Object.values(s.sessions)) {
+      if (!sess.endedAt && ((sess.a === me.id && sess.b === blockedId) || (sess.b === me.id && sess.a === blockedId))) {
+        endSession(s, notify, sess, me.id);
+      }
+    }
+  });
+  await notifyUsers(notify);
+  return json({ ok: true });
+}
+
+// ------------------------------------------------------------ router
+export async function handleApi(req: Request, parts: string[]): Promise<Response> {
+  const method = req.method;
+  const [head, arg, sub] = parts;
+
+  if (head === "identity" && method === "POST") return handleIdentity(req);
+  if (head === "public" && method === "GET") {
+    const state = await readState();
+    const board = boardCounts(state);
+    return json({
+      online: board.online, board: board.skills, modeWaiting: board.modeWaiting,
+      transport: pusherConfigured() ? "pusher+polling" : "polling",
+    });
+  }
+  if (head === "wall" && method === "GET") {
+    return json({ posts: await getDb().listWallPosts(50) });
+  }
+  if (head === "admin" && arg === "reports" && method === "GET") {
+    const secret = process.env.ADMIN_SECRET;
+    if (!secret || req.headers.get("x-admin-secret") !== secret) {
+      return error("Admin secret required.", 401);
+    }
+    return json({ reports: await getDb().listReports(100) });
+  }
+
+  const me = await requireAuth(req);
+  if (!me) return error("Sign-in required (anonymous identity).", 401);
+
+  if (head === "sync" && method === "GET") return handleSync(req, me);
+  if (head === "presence" && method === "POST") return handlePresence(req, me);
+  if (head === "requests" && !arg && method === "POST") return handleCreateRequest(req, me);
+  if (head === "requests" && arg && sub === "claim" && method === "POST") return handleClaim(req, me, arg);
+  if (head === "requests" && arg && !sub && method === "DELETE") return handleCancelRequest(me, arg);
+  if (head === "sessions" && arg && sub === "message" && method === "POST") return handleMessage(req, me, arg);
+  if (head === "sessions" && arg && sub && method === "POST") return handleSessionAction(req, me, arg, sub);
+  if (head === "report" && method === "POST") return handleReport(req, me);
+  if (head === "block" && method === "POST") return handleBlock(req, me);
+
+  if (head === "friends" && method === "GET") {
+    const state = await readState();
+    const friends = await getDb().listFriends(me.id);
+    return json({
+      friends: friends.map((f) => ({ ...f, online: Boolean(state.presence[f.friendId]) })),
+    });
+  }
+  if (head === "friends" && arg === "nickname" && method === "POST") {
+    const body = await readJson(req);
+    await getDb().setNickname(me.id, str(body.friendId, 80), str(body.nickname, 40).trim());
+    return json({ ok: true });
+  }
+  if (head === "friends" && method === "DELETE") {
+    const body = await readJson(req);
+    await getDb().removeFriendship(me.id, str(body.friendId, 80));
+    return json({ ok: true });
+  }
+  if (head === "friends" && arg === "invite" && method === "POST") {
+    const body = await readJson(req);
+    const friendId = str(body.friendId, 80);
+    if (!(await getDb().areFriends(me.id, friendId))) return error("Not friends.", 403);
+    const notify = new Set<string>();
+    const { result } = await mutate((s) => {
+      if (!s.presence[friendId]) return { online: false as const };
+      pushEvent(s, friendId, "friend_invite", { fromId: me.id, fromCode: me.code }, notify);
+      return { online: true as const };
+    });
+    await notifyUsers(notify);
+    return json(result);
+  }
+  if (head === "friends" && arg === "invite-accept" && method === "POST") {
+    const body = await readJson(req);
+    const fromId = str(body.fromId, 80);
+    if (!(await getDb().areFriends(me.id, fromId))) return error("Not friends.", 403);
+    const from = await getDb().getIdentity(fromId);
+    const notify = new Set<string>();
+    const { result } = await mutate((s) => {
+      const sess = createSession(
+        s, notify,
+        { id: fromId, code: from?.code || "buddy" }, { id: me.id, code: me.code },
+        "help-exchange", "Friend adda", "both", "worldwide", true,
+      );
+      return { sessionId: sess.id };
+    });
+    await notifyUsers(notify);
+    return json(result);
+  }
+
+  if (head === "wall" && method === "POST" && !arg) {
+    const body = await readJson(req);
+    const text = filterPersonalInfo(str(body.text, 500).trim()).text;
+    if (!text) return error("Write something kind first.");
+    if (containsSevereAbuse(text)) return error("Blocked by the safety filter.", 422);
+    const notify = new Set<string>();
+    const allowed = await mutate((s) => rateLimit(s, `wall:${me.id}`, 6));
+    void notify;
+    if (!allowed.result) return error("Slow down — a few kind notes per minute is plenty.", 429);
+    const post = { id: newId("wall_"), authorId: me.id, authorCode: me.code, text, at: Date.now() };
+    await getDb().addWallPost(post);
+    return json({ post: { ...post, replies: [] } });
+  }
+  if (head === "wall" && arg && sub === "reply" && method === "POST") {
+    const body = await readJson(req);
+    const text = filterPersonalInfo(str(body.text, 500).trim()).text;
+    if (!text) return error("Write a supportive reply first.");
+    if (containsSevereAbuse(text)) return error("Blocked by the safety filter.", 422);
+    const ok = await getDb().addWallReply(arg, {
+      id: newId("wr_"), authorId: me.id, authorCode: me.code, text, at: Date.now(),
+    });
+    if (!ok) return error("Post not found.", 404);
+    return json({ ok: true });
+  }
+
+  if (head === "pusher" && arg === "auth" && method === "POST") {
+    const form = await req.formData().catch(() => null);
+    const socketId = String(form?.get("socket_id") || "");
+    const channel = String(form?.get("channel_name") || "");
+    const auth = await authorizeChannel(socketId, channel, me.id);
+    if (!auth) return error("Channel not authorized.", 403);
+    return json(auth);
+  }
+
+  return error("Not found.", 404);
+}
+
+export { modeById };

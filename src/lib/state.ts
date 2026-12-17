@@ -1,0 +1,151 @@
+import type { LangPref, Scope } from "@shared/constants";
+
+/** Ephemeral realtime state (presence, queue, sessions, inbox).
+ *  Stored as one versioned JSON document behind a CAS store abstraction:
+ *  Upstash Redis in production, in-memory for local dev / single instance.
+ *  Chat messages live only here with a short TTL — there is deliberately
+ *  no chat-history table in the durable database. */
+
+export interface Presence {
+  id: string;
+  code: string;
+  country: string | null;
+  skills: string[];
+  available: boolean;
+  lastSeen: number;
+}
+
+export type RequestStatus = "open" | "claimed" | "cancelled" | "expired";
+export interface RequestRec {
+  id: string;
+  userId: string;
+  code: string;
+  mode: string;
+  role: string;
+  topic: string;
+  topicNorm: string;
+  lang: LangPref;
+  scope: Scope;
+  country: string | null;
+  message: string;
+  status: RequestStatus;
+  createdAt: number;
+  expiresAt: number;
+  claimedBy?: string;
+  sessionId?: string;
+  /** Users who were notified about this request (for late-claim thank-you). */
+  notified: string[];
+}
+
+export type FriendState = "none" | "a_requested" | "b_requested" | "friends" | "declined";
+export interface SessionRec {
+  id: string;
+  a: string;
+  b: string;
+  aCode: string;
+  bCode: string;
+  mode: string;
+  topic: string;
+  lang: LangPref;
+  scope: Scope;
+  createdAt: number;
+  endedAt?: number;
+  endedBy?: string;
+  friendState: FriendState;
+  /** Active-chat clock for the 2:00 friend unlock; pauses on long silence. */
+  activeBaseMs: number;
+  activeSince: number;
+  lastActivity: number;
+  aTypingUntil: number;
+  bTypingUntil: number;
+  seenByA: number;
+  seenByB: number;
+}
+
+export type MsgKind = "text" | "gif" | "sticker" | "meet" | "system";
+export interface Msg {
+  id: string;
+  sessionId: string;
+  from: string;
+  kind: MsgKind;
+  text: string;
+  at: number;
+  reaction?: string;
+}
+
+export interface EventRec {
+  id: string;
+  userId: string;
+  type: string;
+  data: Record<string, unknown>;
+  at: number;
+}
+
+export interface AppState {
+  version: number;
+  presence: Record<string, Presence>;
+  requests: Record<string, RequestRec>;
+  sessions: Record<string, SessionRec>;
+  messages: Record<string, Msg[]>;
+  inbox: Record<string, EventRec[]>;
+  rate: Record<string, number[]>;
+}
+
+export function emptyState(): AppState {
+  return { version: 0, presence: {}, requests: {}, sessions: {}, messages: {}, inbox: {}, rate: {} };
+}
+
+export const PRESENCE_TTL_MS = 45_000;
+export const REQUEST_TTL_MS = 10 * 60_000;
+export const SESSION_TTL_MS = 2 * 60 * 60_000;
+export const INBOX_TTL_MS = 30 * 60_000;
+export const MAX_MESSAGES_PER_SESSION = 200;
+
+/** Drop expired records so the state document stays small. */
+export function pruneState(s: AppState, now = Date.now()): void {
+  for (const [id, p] of Object.entries(s.presence)) {
+    if (now - p.lastSeen > PRESENCE_TTL_MS) delete s.presence[id];
+  }
+  for (const [id, r] of Object.entries(s.requests)) {
+    if (r.status === "open" && now > r.expiresAt) r.status = "expired";
+    if (now - r.createdAt > SESSION_TTL_MS) delete s.requests[id];
+  }
+  for (const [id, sess] of Object.entries(s.sessions)) {
+    if (now - sess.lastActivity > SESSION_TTL_MS) {
+      delete s.sessions[id];
+      delete s.messages[id];
+    }
+  }
+  for (const [userId, events] of Object.entries(s.inbox)) {
+    const kept = events.filter((e) => now - e.at < INBOX_TTL_MS).slice(-100);
+    if (kept.length) s.inbox[userId] = kept;
+    else delete s.inbox[userId];
+  }
+  for (const [key, stamps] of Object.entries(s.rate)) {
+    const kept = stamps.filter((t) => now - t < 60_000);
+    if (kept.length) s.rate[key] = kept;
+    else delete s.rate[key];
+  }
+}
+
+export function pushEvent(
+  s: AppState, userId: string, type: string,
+  data: Record<string, unknown>, notify: Set<string>,
+): void {
+  const ev: EventRec = {
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    userId, type, data, at: Date.now(),
+  };
+  (s.inbox[userId] ||= []).push(ev);
+  notify.add(userId);
+}
+
+/** Sliding-window rate limit inside the state doc. Returns true if allowed. */
+export function rateLimit(s: AppState, key: string, limit: number, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const stamps = (s.rate[key] ||= []).filter((t) => now - t < windowMs);
+  if (stamps.length >= limit) { s.rate[key] = stamps; return false; }
+  stamps.push(now);
+  s.rate[key] = stamps;
+  return true;
+}

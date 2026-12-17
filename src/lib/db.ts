@@ -1,0 +1,277 @@
+/**
+ * Durable persistence: identities, friendships, blocks, reports, kindness wall.
+ * Postgres via DATABASE_URL (Neon/Supabase/Vercel Postgres — HTTP driver,
+ * serverless-friendly). In-memory fallback for local dev.
+ * Deliberately NO chat-history table: messages are ephemeral (see state.ts).
+ */
+
+export interface IdentityRow { id: string; code: string; tokenHash: string; createdAt: number }
+export interface FriendRow {
+  friendId: string; friendCode: string; nickname: string | null;
+  metMode: string; metTopic: string; createdAt: number;
+}
+export interface WallPost {
+  id: string; authorId: string; authorCode: string; text: string; at: number;
+  replies: { id: string; authorCode: string; text: string; at: number }[];
+}
+export interface ReportRow {
+  id: string; reporterId: string; reportedId: string; reason: string;
+  mode: string; topic: string; messages: unknown; at: number; status: string;
+}
+
+export interface Db {
+  kind: "postgres" | "memory";
+  createIdentity(row: IdentityRow): Promise<void>;
+  getIdentity(id: string): Promise<IdentityRow | null>;
+  addFriendship(a: string, b: string, mode: string, topic: string): Promise<void>;
+  areFriends(a: string, b: string): Promise<boolean>;
+  listFriends(id: string): Promise<FriendRow[]>;
+  setNickname(ownerId: string, friendId: string, nickname: string): Promise<void>;
+  removeFriendship(a: string, b: string): Promise<void>;
+  addBlock(blockerId: string, blockedId: string): Promise<void>;
+  blockedPairIds(id: string): Promise<Set<string>>;
+  addReport(row: ReportRow): Promise<void>;
+  listReports(limit: number): Promise<ReportRow[]>;
+  addWallPost(post: Omit<WallPost, "replies">): Promise<void>;
+  listWallPosts(limit: number): Promise<WallPost[]>;
+  addWallReply(postId: string, reply: WallPost["replies"][number] & { authorId: string }): Promise<boolean>;
+}
+
+// ------------------------------------------------------------ in-memory
+class MemoryDb implements Db {
+  kind = "memory" as const;
+  identities = new Map<string, IdentityRow>();
+  friendships = new Map<string, { a: string; b: string; mode: string; topic: string; at: number; nickA: string | null; nickB: string | null }>();
+  blocks = new Set<string>();
+  reports: ReportRow[] = [];
+  wall: WallPost[] = [];
+
+  private pairKey(a: string, b: string) { return [a, b].sort().join("|"); }
+
+  async createIdentity(row: IdentityRow) { this.identities.set(row.id, row); }
+  async getIdentity(id: string) { return this.identities.get(id) ?? null; }
+  async addFriendship(a: string, b: string, mode: string, topic: string) {
+    const key = this.pairKey(a, b);
+    if (!this.friendships.has(key)) {
+      this.friendships.set(key, { a, b, mode, topic, at: Date.now(), nickA: null, nickB: null });
+    }
+  }
+  async areFriends(a: string, b: string) { return this.friendships.has(this.pairKey(a, b)); }
+  async listFriends(id: string): Promise<FriendRow[]> {
+    const out: FriendRow[] = [];
+    for (const f of this.friendships.values()) {
+      if (f.a !== id && f.b !== id) continue;
+      const friendId = f.a === id ? f.b : f.a;
+      out.push({
+        friendId,
+        friendCode: this.identities.get(friendId)?.code ?? "buddy",
+        nickname: f.a === id ? f.nickA : f.nickB,
+        metMode: f.mode, metTopic: f.topic, createdAt: f.at,
+      });
+    }
+    return out.sort((x, y) => y.createdAt - x.createdAt);
+  }
+  async setNickname(ownerId: string, friendId: string, nickname: string) {
+    const f = this.friendships.get(this.pairKey(ownerId, friendId));
+    if (!f) return;
+    if (f.a === ownerId) f.nickA = nickname; else f.nickB = nickname;
+  }
+  async removeFriendship(a: string, b: string) { this.friendships.delete(this.pairKey(a, b)); }
+  async addBlock(blockerId: string, blockedId: string) { this.blocks.add(`${blockerId}|${blockedId}`); }
+  async blockedPairIds(id: string) {
+    const out = new Set<string>();
+    for (const key of this.blocks) {
+      const [a, b] = key.split("|");
+      if (a === id) out.add(b);
+      if (b === id) out.add(a);
+    }
+    return out;
+  }
+  async addReport(row: ReportRow) { this.reports.push(row); }
+  async listReports(limit: number) { return [...this.reports].reverse().slice(0, limit); }
+  async addWallPost(post: Omit<WallPost, "replies">) { this.wall.unshift({ ...post, replies: [] }); }
+  async listWallPosts(limit: number) { return this.wall.slice(0, limit); }
+  async addWallReply(postId: string, reply: WallPost["replies"][number] & { authorId: string }) {
+    const post = this.wall.find((p) => p.id === postId);
+    if (!post) return false;
+    post.replies.push(reply);
+    return true;
+  }
+}
+
+// ------------------------------------------------------------ postgres
+type Sql = import("@neondatabase/serverless").NeonQueryFunction<false, false>;
+
+class PostgresDb implements Db {
+  kind = "postgres" as const;
+  private sqlPromise: Promise<Sql> | null = null;
+  constructor(private url: string) {}
+
+  private async sql(): Promise<Sql> {
+    if (!this.sqlPromise) {
+      this.sqlPromise = (async () => {
+        const { neon } = await import("@neondatabase/serverless");
+        const sql = neon(this.url);
+        await sql`
+          CREATE TABLE IF NOT EXISTS identities (
+            id TEXT PRIMARY KEY, code TEXT NOT NULL,
+            token_hash TEXT NOT NULL, created_at BIGINT NOT NULL)`;
+        await sql`
+          CREATE TABLE IF NOT EXISTS friendships (
+            user_a TEXT NOT NULL, user_b TEXT NOT NULL,
+            met_mode TEXT NOT NULL, met_topic TEXT NOT NULL,
+            nick_a TEXT, nick_b TEXT, created_at BIGINT NOT NULL,
+            PRIMARY KEY (user_a, user_b))`;
+        await sql`
+          CREATE TABLE IF NOT EXISTS blocks (
+            blocker_id TEXT NOT NULL, blocked_id TEXT NOT NULL,
+            created_at BIGINT NOT NULL, PRIMARY KEY (blocker_id, blocked_id))`;
+        await sql`
+          CREATE TABLE IF NOT EXISTS reports (
+            id TEXT PRIMARY KEY, reporter_id TEXT NOT NULL, reported_id TEXT NOT NULL,
+            reason TEXT NOT NULL, mode TEXT NOT NULL, topic TEXT NOT NULL,
+            messages JSONB NOT NULL, created_at BIGINT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open')`;
+        await sql`
+          CREATE TABLE IF NOT EXISTS wall_posts (
+            id TEXT PRIMARY KEY, author_id TEXT NOT NULL, author_code TEXT NOT NULL,
+            text TEXT NOT NULL, created_at BIGINT NOT NULL)`;
+        await sql`
+          CREATE TABLE IF NOT EXISTS wall_replies (
+            id TEXT PRIMARY KEY, post_id TEXT NOT NULL REFERENCES wall_posts(id) ON DELETE CASCADE,
+            author_id TEXT NOT NULL, author_code TEXT NOT NULL,
+            text TEXT NOT NULL, created_at BIGINT NOT NULL)`;
+        return sql;
+      })();
+    }
+    return this.sqlPromise;
+  }
+
+  private pair(a: string, b: string): [string, string] {
+    return a < b ? [a, b] : [b, a];
+  }
+
+  async createIdentity(row: IdentityRow) {
+    const sql = await this.sql();
+    await sql`INSERT INTO identities (id, code, token_hash, created_at)
+      VALUES (${row.id}, ${row.code}, ${row.tokenHash}, ${row.createdAt})
+      ON CONFLICT (id) DO NOTHING`;
+  }
+  async getIdentity(id: string) {
+    const sql = await this.sql();
+    const rows = await sql`SELECT id, code, token_hash, created_at FROM identities WHERE id = ${id}`;
+    const r = rows[0] as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return { id: String(r.id), code: String(r.code), tokenHash: String(r.token_hash), createdAt: Number(r.created_at) };
+  }
+  async addFriendship(a: string, b: string, mode: string, topic: string) {
+    const sql = await this.sql();
+    const [x, y] = this.pair(a, b);
+    await sql`INSERT INTO friendships (user_a, user_b, met_mode, met_topic, created_at)
+      VALUES (${x}, ${y}, ${mode}, ${topic}, ${Date.now()}) ON CONFLICT DO NOTHING`;
+  }
+  async areFriends(a: string, b: string) {
+    const sql = await this.sql();
+    const [x, y] = this.pair(a, b);
+    const rows = await sql`SELECT 1 FROM friendships WHERE user_a = ${x} AND user_b = ${y}`;
+    return rows.length > 0;
+  }
+  async listFriends(id: string): Promise<FriendRow[]> {
+    const sql = await this.sql();
+    const rows = await sql`
+      SELECT f.*, i.code AS friend_code,
+        CASE WHEN f.user_a = ${id} THEN f.user_b ELSE f.user_a END AS friend_id,
+        CASE WHEN f.user_a = ${id} THEN f.nick_a ELSE f.nick_b END AS nickname
+      FROM friendships f
+      JOIN identities i ON i.id = CASE WHEN f.user_a = ${id} THEN f.user_b ELSE f.user_a END
+      WHERE f.user_a = ${id} OR f.user_b = ${id}
+      ORDER BY f.created_at DESC`;
+    return (rows as Record<string, unknown>[]).map((r) => ({
+      friendId: String(r.friend_id), friendCode: String(r.friend_code),
+      nickname: r.nickname ? String(r.nickname) : null,
+      metMode: String(r.met_mode), metTopic: String(r.met_topic),
+      createdAt: Number(r.created_at),
+    }));
+  }
+  async setNickname(ownerId: string, friendId: string, nickname: string) {
+    const sql = await this.sql();
+    const [x, y] = this.pair(ownerId, friendId);
+    if (ownerId === x) {
+      await sql`UPDATE friendships SET nick_a = ${nickname} WHERE user_a = ${x} AND user_b = ${y}`;
+    } else {
+      await sql`UPDATE friendships SET nick_b = ${nickname} WHERE user_a = ${x} AND user_b = ${y}`;
+    }
+  }
+  async removeFriendship(a: string, b: string) {
+    const sql = await this.sql();
+    const [x, y] = this.pair(a, b);
+    await sql`DELETE FROM friendships WHERE user_a = ${x} AND user_b = ${y}`;
+  }
+  async addBlock(blockerId: string, blockedId: string) {
+    const sql = await this.sql();
+    await sql`INSERT INTO blocks (blocker_id, blocked_id, created_at)
+      VALUES (${blockerId}, ${blockedId}, ${Date.now()}) ON CONFLICT DO NOTHING`;
+  }
+  async blockedPairIds(id: string) {
+    const sql = await this.sql();
+    const rows = await sql`
+      SELECT blocked_id AS other FROM blocks WHERE blocker_id = ${id}
+      UNION SELECT blocker_id AS other FROM blocks WHERE blocked_id = ${id}`;
+    return new Set((rows as Record<string, unknown>[]).map((r) => String(r.other)));
+  }
+  async addReport(row: ReportRow) {
+    const sql = await this.sql();
+    await sql`INSERT INTO reports (id, reporter_id, reported_id, reason, mode, topic, messages, created_at, status)
+      VALUES (${row.id}, ${row.reporterId}, ${row.reportedId}, ${row.reason}, ${row.mode},
+              ${row.topic}, ${JSON.stringify(row.messages)}, ${row.at}, ${row.status})`;
+  }
+  async listReports(limit: number): Promise<ReportRow[]> {
+    const sql = await this.sql();
+    const rows = await sql`SELECT * FROM reports ORDER BY created_at DESC LIMIT ${limit}`;
+    return (rows as Record<string, unknown>[]).map((r) => ({
+      id: String(r.id), reporterId: String(r.reporter_id), reportedId: String(r.reported_id),
+      reason: String(r.reason), mode: String(r.mode), topic: String(r.topic),
+      messages: r.messages, at: Number(r.created_at), status: String(r.status),
+    }));
+  }
+  async addWallPost(post: Omit<WallPost, "replies">) {
+    const sql = await this.sql();
+    await sql`INSERT INTO wall_posts (id, author_id, author_code, text, created_at)
+      VALUES (${post.id}, ${post.authorId}, ${post.authorCode}, ${post.text}, ${post.at})`;
+  }
+  async listWallPosts(limit: number): Promise<WallPost[]> {
+    const sql = await this.sql();
+    const posts = await sql`SELECT * FROM wall_posts ORDER BY created_at DESC LIMIT ${limit}`;
+    const out: WallPost[] = [];
+    for (const p of posts as Record<string, unknown>[]) {
+      const replies = await sql`SELECT * FROM wall_replies WHERE post_id = ${String(p.id)} ORDER BY created_at ASC`;
+      out.push({
+        id: String(p.id), authorId: String(p.author_id), authorCode: String(p.author_code),
+        text: String(p.text), at: Number(p.created_at),
+        replies: (replies as Record<string, unknown>[]).map((r) => ({
+          id: String(r.id), authorCode: String(r.author_code),
+          text: String(r.text), at: Number(r.created_at),
+        })),
+      });
+    }
+    return out;
+  }
+  async addWallReply(postId: string, reply: WallPost["replies"][number] & { authorId: string }) {
+    const sql = await this.sql();
+    const rows = await sql`SELECT 1 FROM wall_posts WHERE id = ${postId}`;
+    if (!rows.length) return false;
+    await sql`INSERT INTO wall_replies (id, post_id, author_id, author_code, text, created_at)
+      VALUES (${reply.id}, ${postId}, ${reply.authorId}, ${reply.authorCode}, ${reply.text}, ${reply.at})`;
+    return true;
+  }
+}
+
+const globalForDb = globalThis as unknown as { __ubDb?: Db };
+
+export function getDb(): Db {
+  if (!globalForDb.__ubDb) {
+    const url = process.env.DATABASE_URL;
+    globalForDb.__ubDb = url ? new PostgresDb(url) : new MemoryDb();
+  }
+  return globalForDb.__ubDb;
+}
