@@ -122,7 +122,7 @@ function fmtMs(ms: number): string {
 export default function UnknownBuddiesApp() {
   const [screen, setScreen] = useState<Screen>("home");
   const [uiLang, setUiLang] = useState<UiLang>("en");
-  const [theme, setTheme] = useState("aurora");
+  const [theme, setTheme] = useState("midnight");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [ageOk, setAgeOk] = useState(false);
@@ -471,38 +471,41 @@ export default function UnknownBuddiesApp() {
     phase === "launch" ? `🚀 ${t.launch}` : phase === "next" ? `⏭ ${t.nextPhase}` : `🌙 ${t.later}`;
 
   // ---------------------------------------------------------- render
-  return (
-    <div className={`shell theme-${theme} ${reducedMotion ? "reduced-motion" : ""}`} data-screen={screen}>
-      {portal && <div className="portal" aria-hidden="true"><div className="portal-ring" /></div>}
+  const tourItems = uiLang === "bn"
+    ? ["কে অনলাইনে দেখুন","আমার দক্ষতা লিখুন","মোড বাছুন","১৮+ ও নিয়ম","ম্যাচ পান","অনুরোধ নিন","সেশন চালান","দয়ার দেয়াল","বড় ইমোজি","GIF পাঠান","Meet কল","বন্ধু যোগ করুন"]
+    : ["See who's online","List my skills","Pick a mode","18+ & rules","Get matched","Claim a request","Run a session","Kindness Wall","Big emoji pop","Send a GIF","Meet call","Add a friend"];
 
-      <header className="topbar">
-        <button className="brand" onClick={() => setScreen("home")}>Unknown<span>Buddy</span></button>
-        <div className="online-pill" aria-live="polite">
-          <span className="online-dot" />
-          {online === null ? "…" : `${online} ${t.online}`}
+  return (
+    <div className={`shell ${reducedMotion ? "reduced-motion" : ""}`} data-theme={theme} data-screen={screen}>
+      <div className="blob blob-1" aria-hidden="true" />
+      <div className="blob blob-2" aria-hidden="true" />
+      {portal && (
+        <div className="portal" aria-hidden="true">
+          <div className="portal-core">
+            <div className="portal-ring" /><div className="portal-ring r2" />
+            <div className="portal-ring r3" /><div className="portal-glow" />
+          </div>
         </div>
-        <div className="top-actions">
-          <button className="ghost-btn" onClick={() => setUiLang(uiLang === "en" ? "bn" : "en")}>
-            {uiLang === "en" ? "বাংলা" : "EN"}
-          </button>
-          <button className="ghost-btn" aria-label="Theme" onClick={() =>
-            setTheme(theme === "aurora" ? "sunset" : theme === "sunset" ? "midnight" : "aurora")}>🎨</button>
-          <button className="ghost-btn" aria-label="Reduced motion" onClick={() => setReducedMotion(!reducedMotion)}>
-            {reducedMotion ? "▶" : "⏸"}
-          </button>
-        </div>
-      </header>
+      )}
 
       {/* Helper request notifications, top corner */}
       <div className="notice-stack" aria-live="polite">
         {notices.map((n) => {
           const m = modeById(n.mode);
           const secs = Math.max(0, Math.ceil((n.expiresAt - nowTick) / 1000));
+          const total = 60;
           return (
             <div key={n.requestId} className="notice-card">
-              <strong>🔔 {n.fromCode}</strong> {t.needsHelp} <strong>{n.topic}</strong>
+              <div className="row">
+                <div className="bell">🔔</div>
+                <div>
+                  <div className="k">{uiLang === "bn" ? "সাহায্যের অনুরোধ" : "Help request"}</div>
+                  <h3>{n.fromCode} {t.needsHelp} {n.topic}</h3>
+                </div>
+              </div>
               <div className="muted small">{m?.emoji} {m?.[uiLang]} · {secs}s</div>
-              {n.message && <p>“{n.message}”</p>}
+              {n.message && <div className="notice-problem">“{n.message}”</div>}
+              <div className="countdown-track"><div style={{ width: `${Math.min(100, (secs / total) * 100)}%` }} /></div>
               <div className="row">
                 <button className="primary-btn small" onClick={() => claimNotice(n)}>{t.illHelp}</button>
                 <button className="ghost-btn" onClick={() =>
@@ -513,56 +516,141 @@ export default function UnknownBuddiesApp() {
         })}
       </div>
 
-      <div className={`layout ${inChatFlow ? "layout-chat" : "layout-home"}`}>
-        {inChatFlow && (
-          <aside className="ad-rail ad-left" aria-label={t.sampleAd}>
-            <div className="sample-ad ad-food"><span>{t.sampleAd}</span><strong>SnackDash</strong><p>Hot food, fast delivery 🍔</p></div>
-          </aside>
-        )}
+      <div className={`layout ${inChatFlow ? "focused" : ""}`}>
+        <aside className="ad-rail ad-left" aria-label={t.sampleAd}>
+          <div className="sample-ad ad-food">
+            <span className="sample-label">{t.sampleAd}</span>
+            <div className="ad-brand"><span className="ad-logo">🛵</span> SnackDash</div>
+            <h3 className="ad-headline">Hungry?<br />Hot &amp; fresh.</h3>
+            <p className="ad-sub">Your favourite food, delivered hot to your door in minutes.</p>
+            <div className="ad-visual">
+              <div className="ad-plate">🍔</div>
+              <span className="ad-orbit o1">🍟</span><span className="ad-orbit o2">🥤</span><span className="ad-orbit o3">🍕</span>
+            </div>
+            <div className="ad-chips"><span>🍛 Biryani</span><span>🍔 Burgers</span><span>⚡ Fast delivery</span></div>
+            <div className="ad-cta">Order tasty →</div>
+            <div className="ad-foot">SnackDash · Sample creative</div>
+          </div>
+        </aside>
+
+        <aside className="rail" aria-hidden={inChatFlow}>
+          <div className="brandline">
+            <div className="logo-orb">🫧</div>
+            <div><strong>UnknownBuddy</strong><small>{t.tagline}</small></div>
+          </div>
+          <h1>{uiLang === "bn" ? <>একটি অ্যাপ।<br />সাহায্যের<br />সাতটি <span className="grad-text">উপায়।</span></> : <>One app.<br />Seven ways<br />to <span className="grad-text">help.</span></>}</h1>
+          <p className="lede">{uiLang === "bn"
+            ? "অজ্ঞাতভাবে একজন অপরিচিতের সাথে মিলুন — সাহায্য, পড়াশোনা, দক্ষতা বিনিময়, মক ইন্টারভিউ আরো অনেক কিছু। সাইনআপ নেই, চ্যাট অস্থায়ী।"
+            : "Get matched anonymously with one stranger at a time — for help, study focus, skill swaps, mock interviews and more. No signup, chats are temporary."}</p>
+          <div className="tour-card">
+            <h2>{uiLang === "bn" ? "কীভাবে কাজ করে" : "How it works"}</h2>
+            <p className="sub">{uiLang === "bn" ? "এক নজরে পুরো যাত্রা" : "The whole journey at a glance"}</p>
+            <ul>
+              {tourItems.map((item, i) => (
+                <li key={item}><span className={`tour-dot ${i < 4 ? "done" : ""}`}>{i < 4 ? "✓" : ""}</span>{item}</li>
+              ))}
+            </ul>
+          </div>
+          <p className="note">{t.strictNote}</p>
+        </aside>
 
         <main className="stage">
+          <header className="topbar">
+            <div className="brand-block">
+              <button className="brand" onClick={() => setScreen("home")}>
+                <span className="mini-orb">🫧</span> UnknownBuddy
+              </button>
+              <div className="online-line" aria-live="polite">
+                <span className="online-dot" />
+                <span><b>{online === null ? "…" : online}</b> {t.online}</span>
+              </div>
+            </div>
+            <span className="proto-badge">18+</span>
+            <div className="spacer" />
+            <button className="icon-btn" aria-label={t.myFriends}
+              onClick={() => { setModal("friends"); loadFriends(); }}>
+              👥{friends.length > 0 && <span className="friends-badge">{friends.length}</span>}
+            </button>
+            <div className="theme-dots" role="group" aria-label="Theme">
+              {(["midnight", "aurora", "sunset"] as const).map((th) => (
+                <button key={th} aria-label={`${th} theme`}
+                  className={`theme-dot td-${th} ${theme === th ? "on" : ""}`}
+                  onClick={() => setTheme(th)} />
+              ))}
+            </div>
+            <div className="lang-toggle" role="group" aria-label="Language">
+              <button className={uiLang === "en" ? "on" : ""} onClick={() => setUiLang("en")}>EN</button>
+              <button className={uiLang === "bn" ? "on" : ""} onClick={() => setUiLang("bn")}>বাংলা</button>
+            </div>
+            <button className="icon-btn motion-btn" aria-label="Reduced motion" onClick={() => setReducedMotion(!reducedMotion)}>
+              {reducedMotion ? "▶" : "🐢"}
+            </button>
+          </header>
+
           {screen === "home" && (
-            <section className="dashboard">
-              <div className="hero">
-                <div className="orbs" aria-hidden="true"><span /><span /></div>
-                <h1>Unknown<span>Buddy</span></h1>
-                <p>{t.tagline}</p>
-                <p className="muted small">{t.strictNote}</p>
+            <section className="screen">
+              <div className="home-scroll">
+              <div className="dash-hero">
+                <h2>{uiLang === "bn" ? <>অপরিচিতেরা,<br /><span className="grad-text">অপরিচিতদের সাহায্যে।</span></> : <>Strangers,<br />helping <span className="grad-text">strangers.</span></>}</h2>
+                <p>{t.tagline} {t.strictNote}</p>
               </div>
 
-              <div className="panel-grid">
-                <div className="panel">
-                  <h2>🙋 {t.asHelper}</h2>
-                  <button className="dash-btn" onClick={() => setModal("skills")}>
-                    <strong>🛠 {t.mySkills}</strong>
-                    <span>{skills.length ? skills.slice(0, 3).join(", ") + (skills.length > 3 ? "…" : "") : "—"} · {available ? "🟢" : "⚪"}</span>
-                  </button>
-                  <div className="dash-stat">
-                    {board.reduce((sum, b) => sum + b.waiting, 0)} {t.waiting} · {online ?? "…"} {t.online}
-                  </div>
+              <div className="role-section helper">
+                <div className="role-head">
+                  <div className="role-badge">🤲</div>
+                  <div><h3>{t.asHelper}</h3><p>{t.skillsHint}</p></div>
                 </div>
-                <div className="panel">
-                  <h2>🔎 {t.asSeeker}</h2>
-                  <button className="dash-btn" onClick={() => setModal("board")}>
-                    <strong>📋 {t.liveBoard}</strong>
-                    <span>{board.slice(0, 3).map((b) => `${b.skill} (${b.online})`).join(" · ") || "—"}</span>
-                  </button>
-                  <button className="dash-btn" onClick={() => setModal("mode")}>
-                    <strong>{modeDef.emoji} {t.mode}: {modeDef[uiLang]}</strong>
-                    <span>{phaseLabel(modeDef.phase)}</span>
-                  </button>
-                  <button className="dash-btn" onClick={() => { setModal("friends"); loadFriends(); }}>
-                    <strong>🤝 {t.myFriends}</strong>
-                    <span>{friends.length} · {friends.filter((f) => f.online).length} online</span>
+                <div className="dash-stats">
+                  <div className="dash-stat"><div className="v"><span className="live-dot" />{board.reduce((sum, b) => sum + b.online, 0)}</div><div className="k">{t.helpersOnline}</div></div>
+                  <div className="dash-stat"><div className="v">{board.reduce((sum, b) => sum + b.waiting, 0)}</div><div className="k">{t.waiting}</div></div>
+                  <div className="dash-stat"><div className="v">7</div><div className="k">{t.mode}</div></div>
+                </div>
+                <div className="tile-grid">
+                  <button className="tile wide" onClick={() => setModal("skills")}>
+                    <span className="tile-icon ti-skills">🛠</span>
+                    <span><span className="tile-title">{t.mySkills}</span>
+                    <span className="tile-meta">{skills.length ? skills.slice(0, 3).join(", ") + (skills.length > 3 ? "…" : "") : t.skillsHint} · {available ? "🟢" : "⚪"}</span></span>
+                    <span className="chev">›</span>
                   </button>
                 </div>
               </div>
 
-              <section className="card ready-card">
-                <h2>{modeDef.emoji} {modeDef[uiLang]}</h2>
-                <p className="muted">{uiLang === "bn" ? modeDef.taglineBn : modeDef.taglineEn}</p>
+              <div className="role-section seeker">
+                <div className="role-head">
+                  <div className="role-badge">🔎</div>
+                  <div><h3>{t.asSeeker}</h3><p>{t.boardHint}</p></div>
+                </div>
+                <div className="tile-grid">
+                  <button className="tile wide" onClick={() => setModal("board")}>
+                    <span className="tile-icon ti-board">📋</span>
+                    <span><span className="tile-title">{t.liveBoard}</span>
+                    <span className="tile-meta">{board.slice(0, 3).map((b) => `${b.skill} (${b.online})`).join(" · ") || t.boardHint}</span></span>
+                    <span className="chev">›</span>
+                  </button>
+                  <button className="tile" onClick={() => setModal("mode")}>
+                    <span className="tile-icon ti-modes">{modeDef.emoji}</span>
+                    <span><span className="tile-title">{t.mode}: {modeDef[uiLang]}</span>
+                    <span className="tile-meta">{phaseLabel(modeDef.phase)}</span></span>
+                    <span className="chev">›</span>
+                  </button>
+                  <button className="tile" onClick={() => { setModal("friends"); loadFriends(); }}>
+                    <span className="tile-icon ti-friends">🤝</span>
+                    <span><span className="tile-title">{t.myFriends}</span>
+                    <span className="tile-meta">{friends.length} · {friends.filter((f) => f.online).length} online</span></span>
+                    <span className="chev">›</span>
+                  </button>
+                </div>
+              </div>
+
+              <section className="session-card">
+                <div className="session-head">
+                  <h3>{uiLang === "bn" ? "যখন প্রস্তুত, তখনই" : "Ready when you are"}</h3>
+                  <span className="session-pill">{modeDef.emoji} {modeDef[uiLang]}</span>
+                </div>
+                <p className="session-summary">{uiLang === "bn" ? modeDef.taglineBn : modeDef.taglineEn}</p>
                 {mode !== "kindness-wall" && (
                   <>
+                    <div className="field-label">{uiLang === "bn" ? "আপনার ভূমিকা" : "Your role"}</div>
                     <div className="segmented">
                       {modeDef.roles.map((r) => (
                         <button key={r.id} className={role === r.id ? "selected" : ""} onClick={() => setRole(r.id)}>
@@ -570,6 +658,7 @@ export default function UnknownBuddiesApp() {
                         </button>
                       ))}
                     </div>
+                    <div className="field-label">{uiLang === "bn" ? "বিষয়" : "Topic"}</div>
                     <div className="chip-grid">
                       {modeDef.topics.map((tp) => (
                         <button key={tp}
@@ -583,6 +672,7 @@ export default function UnknownBuddiesApp() {
                       placeholder={t.customSkill} maxLength={80} />
                     <input value={requestNote} onChange={(e) => setRequestNote(e.target.value)}
                       placeholder={t.requestNote} maxLength={280} />
+                    <div className="field-label">{uiLang === "bn" ? "ভাষা" : "Language"}</div>
                     <div className="segmented">
                       {(["bn", "en", "both"] as LangPref[]).map((l) => (
                         <button key={l} className={lang === l ? "selected" : ""} onClick={() => setLang(l)}>
@@ -590,77 +680,106 @@ export default function UnknownBuddiesApp() {
                         </button>
                       ))}
                     </div>
-                    <label className="check-row">
+                    <label className={`confirm-card scope ${bdOnly ? "checked" : ""}`}>
                       <input type="checkbox" checked={bdOnly} onChange={(e) => setBdOnly(e.target.checked)} />
                       <span><strong>{t.bdOnly}</strong> <span className="muted">({t.worldwide} = off)</span></span>
                     </label>
                   </>
                 )}
-                <label className="check-row">
+                <label className={`confirm-card ${ageOk ? "checked" : ""}`}>
                   <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
                   <span>{t.age}</span>
                 </label>
                 {status && <p className="status">{status}</p>}
-                <button className="primary-btn" onClick={() => startRequest()}>
-                  {mode === "kindness-wall" ? t.wallTitle : `🔎 ${t.findBuddy}`}
+                <button className="start-btn" onClick={() => startRequest()}>
+                  {mode === "kindness-wall" ? t.wallTitle : `${t.findBuddy} →`}
                 </button>
+                <p className="start-notify">🔔 {t.boardHint}</p>
+                <div className="safety-row">
+                  <span>🕶️ {uiLang === "bn" ? "সম্পূর্ণ অজ্ঞাত" : "Fully anonymous"}</span>
+                  <span>🛡️ {uiLang === "bn" ? "ব্যক্তিগত তথ্য ফিল্টার" : "Personal-info filter"}</span>
+                  <span>🚩 {uiLang === "bn" ? "যেকোনো সময় রিপোর্ট ও ব্লক" : "Report & block anytime"}</span>
+                  <span>💬 {uiLang === "bn" ? "সেশন অস্থায়ী" : "Sessions are temporary"}</span>
+                </div>
                 {identity && <p className="muted small">Your anonymous code: <code>{identity.code}</code></p>}
                 <nav className="legal-links">
                   <a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/safety">Safety</a>
                 </nav>
               </section>
+              </div>
             </section>
           )}
 
           {screen === "matching" && (
-            <section className="card center-card">
-              <div className="orbs merging" aria-hidden="true"><span /><span /></div>
-              <h2>{t.searching}</h2>
-              <p>{modeDef.emoji} {modeDef[uiLang]} · {customTopic.trim() || topic} · {bdOnly ? t.bdOnly : t.worldwide}</p>
-              <p className="muted small">{t.strictNote}</p>
-              {status && <p className="status">{status}</p>}
-              <button className="ghost-btn" onClick={async () => {
-                try {
-                  const d = await api("/api/sync");
-                  if (d.myRequest) await api(`/api/requests/${d.myRequest.id}`, { method: "DELETE" });
-                } catch { /* noop */ }
-                setScreen("home");
-              }}>{t.cancel}</button>
+            <section className="screen">
+              <div className="matching">
+                <div className="match-stage" aria-hidden="true">
+                  <div className="match-rings"><span /><span /><span /></div>
+                  <div className="m-orb left">🙂</div>
+                  <div className="m-orb right">😄</div>
+                  <div className="match-heart">💫</div>
+                </div>
+                <h2>{t.searching}</h2>
+                <p className="match-status">{modeDef.emoji} {modeDef[uiLang]} · {customTopic.trim() || topic}</p>
+                {requestNote && (
+                  <div className="match-message"><b>{uiLang === "bn" ? "আপনার বার্তা" : "Your message"}</b>{requestNote}</div>
+                )}
+                <div className="match-stats">
+                  <div className="match-stat"><div className="v">{online ?? "…"}</div><div className="k">{t.online}</div></div>
+                  <div className="match-stat"><div className="v">{modeWaiting[mode] || 0}</div><div className="k">{t.waiting}</div></div>
+                  <div className="match-stat"><div className="v">{board.reduce((sum, b) => sum + b.online, 0)}</div><div className="k">{t.helpersOnline}</div></div>
+                </div>
+                <div className="progress-track" aria-hidden="true"><div /></div>
+                <div className="match-meta">
+                  <span>{bdOnly ? t.bdOnly : t.worldwide}</span>
+                  <span>{lang === "bn" ? "বাংলা" : lang === "en" ? "English" : "বাংলা + English"}</span>
+                </div>
+                <p className="muted small">{t.strictNote}</p>
+                {status && <p className="status">{status}</p>}
+                <button className="cancel-btn" onClick={async () => {
+                  try {
+                    const d = await api("/api/sync");
+                    if (d.myRequest) await api(`/api/requests/${d.myRequest.id}`, { method: "DELETE" });
+                  } catch { /* noop */ }
+                  setScreen("home");
+                }}>{t.cancel}</button>
+              </div>
             </section>
           )}
 
           {screen === "chat" && session && (
-            <section className="chat-card">
+            <section className="screen chat-card">
               <div className="chat-header">
-                <div>
-                  <strong>Buddy</strong> <span className="muted">{session.peerCode}</span>
-                  <div className="muted small">
-                    {modeById(session.mode)?.emoji} {modeById(session.mode)?.[uiLang]} · {session.topic}
+                <div className="chat-avatar">😄</div>
+                <div className="chat-who">
+                  <div className="chat-name">Buddy {session.peerCode}
+                    <span className="topic-tag">{modeById(session.mode)?.emoji} {session.topic}</span>
+                  </div>
+                  <div className="chat-status"><span className="live-dot-sm" />
+                    {modeById(session.mode)?.[uiLang]} · {session.peerTyping ? t.typing : (uiLang === "bn" ? "অনলাইনে" : "online")}
                   </div>
                 </div>
                 <div className="chat-header-actions">
                   <button className="meet-btn" onClick={() => { setMeetOpen(true); setMeetError(""); }}>
                     🎥 {t.meet}
                   </button>
-                  <button className="ghost-btn" onClick={() => setReportOpen(true)}>{t.report}</button>
-                  <button className="ghost-btn" onClick={async () => {
-                    await api("/api/block", {
-                      method: "POST", body: JSON.stringify({ sessionId: session.id }),
-                    }).catch(() => undefined);
-                    sessionIdRef.current = null; setScreen("ended");
-                  }}>{t.block}</button>
+                  <button className="icon-btn" aria-label={t.myFriends}
+                    onClick={() => { setModal("friends"); loadFriends(); }}>🤝</button>
+                  <button className="icon-btn" aria-label={t.report} onClick={() => setReportOpen(true)}>⋯</button>
                 </div>
               </div>
 
+              <div className="chat-chrome">
               <div className="slim-strip">
-                <span>⏱ {fmtMs(activeMs)}</span>
-                <span>
+                <span className="status-chip session-chip">⏱ {fmtMs(activeMs)} · {modeById(session.mode)?.[uiLang]}</span>
+                <span className={`status-chip friend-chip ${unlocked ? "unlocked" : ""}`}>
                   {session.friendState === "friends" ? `🤝 ${t.friendAdded}`
                     : unlocked ? t.friendReady
                     : `🔒 ${t.friendIn} ${fmtMs(unlockMs - activeMs)}`}
                 </span>
-                <div className="progress"><div style={{ width: `${Math.min(100, (activeMs / unlockMs) * 100)}%` }} /></div>
                 <button className="opener-btn" onClick={() => setOpenerOpen(!openerOpen)}>✨ {t.opener}</button>
+              </div>
+              <div className="friend-track"><div style={{ width: `${Math.min(100, (activeMs / unlockMs) * 100)}%` }} /></div>
               </div>
               {openerOpen && (
                 <div className="opener-panel">
@@ -692,7 +811,8 @@ export default function UnknownBuddiesApp() {
                         {sticker && <span className={`media-emoji ${sticker.anim}`}>{sticker.emoji}<small>{sticker.label}</small></span>}
                         {m.kind === "meet" && (
                           <span className="meet-card">
-                            🎥 {t.meetInvite}
+                            <span className="meet-ico">🎥</span>
+                            <strong>{t.meetInvite}</strong>
                             <a className="primary-btn small" target="_blank" rel="noreferrer"
                               href={m.text === "new" ? "https://meet.google.com/new" : m.text}>
                               {t.joinMeet}
@@ -707,7 +827,7 @@ export default function UnknownBuddiesApp() {
                         )}
                         {m.kind === "text" && m.text}
                         {m.reaction && <span className="reaction-badge">{m.reaction}</span>}
-                        {mine && session.peerSeenAt >= m.at && <span className="seen">✓✓</span>}
+                        {mine && session.peerSeenAt >= m.at && <span className="seen"><b>✓✓</b> Seen</span>}
                       </div>
                       {!mine && (
                         <button className="react-btn" aria-label="React"
@@ -754,14 +874,16 @@ export default function UnknownBuddiesApp() {
                         </button>
                       ))}
                     </div>
-                    <input value={traySearch} onChange={(e) => setTraySearch(e.target.value)}
-                      placeholder={tray === "gif" ? t.searchGifs : "Search"} />
                     <button className="tray-close" aria-label={t.close} onClick={() => setTray(null)}>
                       ✕ {t.close}
                     </button>
                   </div>
-                  {tray === "gif" && <div className="tray-group">{t.banglaGifs}</div>}
-                  <div className={tray === "gif" ? "gif-grid" : "tray-grid"}>
+                  <div className="tray-search">
+                    <input value={traySearch} onChange={(e) => setTraySearch(e.target.value)}
+                      placeholder={tray === "gif" ? t.searchGifs : "Search"} />
+                  </div>
+                  {tray === "gif" && <div className="tray-body" style={{ paddingBottom: 0 }}><div className="tray-group">{t.banglaGifs}<span className="count-pill">{filteredGifs.length}</span></div></div>}
+                  <div className="tray-body"><div className={tray === "gif" ? "gif-grid" : tray === "sticker" ? "sticker-grid" : "tray-grid"}>
                     {tray === "emoji" && EMOJIS.map((e) => (
                       <button key={e} className="tray-emoji" onClick={() => setInput(input + e)}>{e}</button>
                     ))}
@@ -779,41 +901,49 @@ export default function UnknownBuddiesApp() {
                         <span>{s.emoji}</span><small>{s.label}</small>
                       </button>
                     ))}
-                  </div>
+                  </div></div>
                 </div>
               )}
 
+              <div className="composer-wrap">
               <div className="chat-actions">
-                <button className="ghost-btn" onClick={() => endChat(true)}>{t.next}</button>
-                <button className="ghost-btn danger" onClick={() => endChat(false)}>{t.end}</button>
+                <button className="next-btn" onClick={() => endChat(true)}>{t.next} ⏭</button>
+                <button className="danger" onClick={() => endChat(false)}>{t.end}</button>
               </div>
 
               <form className="composer" onSubmit={(e) => { e.preventDefault(); sendMessage("text", input); }}>
-                <button type="button" className="icon-btn" aria-label="Emoji / GIF tray"
+                <button type="button" className={`expr-btn ${tray ? "open" : ""}`} aria-label="Emoji / GIF tray"
                   onClick={() => setTray(tray ? null : "emoji")}>
-                  {tray ? "✕" : "😀"}
+                  {tray ? "✕" : "😊"}
                 </button>
                 <input value={input} onChange={(e) => onInputChange(e.target.value)}
                   placeholder={t.placeholder} maxLength={1000} />
-                <button type="submit" className="primary-btn small">{t.send}</button>
+                <button type="submit" className="send-btn" aria-label={t.send}>➤</button>
               </form>
+              </div>
             </section>
           )}
 
           {screen === "ended" && (
-            <section className="card center-card">
-              <h2>{t.ended}</h2>
-              <button className="primary-btn" onClick={() => startRequest()}>{t.again}</button>
-              <button className="ghost-btn" onClick={() => setScreen("home")}>{t.home}</button>
+            <section className="screen">
+              <div className="ended">
+                <div className="big-orb">🫧</div>
+                <h2>{t.ended}</h2>
+                <p>{uiLang === "bn" ? "চ্যাটটি মুছে গেছে। আরেকজন বাডির সাথে নতুন করে শুরু করুন।" : "That chat is gone, as it should be. Start fresh with another buddy."}</p>
+                <button className="start-btn" onClick={() => startRequest()}>{t.again} →</button>
+                <button className="cancel-btn" onClick={() => setScreen("home")}>{t.home}</button>
+              </div>
             </section>
           )}
 
           {screen === "wall" && (
-            <section className="card wall-card">
+            <section className="screen">
+              <div className="wall-scroll">
               <div className="row space-between">
                 <h2>{t.wallTitle}</h2>
                 <button className="ghost-btn" onClick={() => setScreen("home")}>✕ {t.close}</button>
               </div>
+              <div className="wall-compose">
               <form className="row" onSubmit={async (e) => {
                 e.preventDefault();
                 if (!ageOk && !identityRef.current) { setStatus(t.age); return; }
@@ -827,6 +957,7 @@ export default function UnknownBuddiesApp() {
                   placeholder={t.wallPlaceholder} maxLength={500} />
                 <button className="primary-btn small" type="submit">{t.post}</button>
               </form>
+              </div>
               {status && <p className="status">{status}</p>}
               {wallPosts.map((p) => (
                 <article key={p.id} className="wall-post">
@@ -852,43 +983,67 @@ export default function UnknownBuddiesApp() {
                   </form>
                 </article>
               ))}
+              </div>
             </section>
           )}
         </main>
 
-        {inChatFlow && (
-          <aside className="ad-rail ad-right" aria-label={t.sampleAd}>
-            <div className="sample-ad ad-tech"><span>{t.sampleAd}</span><strong>EchoBeat</strong><p>Wireless headphones 🎧</p></div>
-          </aside>
-        )}
+        <aside className="ad-rail ad-right" aria-label={t.sampleAd}>
+          <div className="sample-ad ad-tech">
+            <span className="sample-label">{t.sampleAd}</span>
+            <div className="ad-brand"><span className="ad-logo">🎧</span> EchoBeat</div>
+            <h3 className="ad-headline">Feel every<br />beat.</h3>
+            <p className="ad-sub">Wireless headphones with deep bass and all-day battery.</p>
+            <div className="ad-visual">
+              <svg className="ad-headphones" viewBox="0 0 200 172" role="img" aria-label="EchoBeat headphones">
+                <defs>
+                  <linearGradient id="cup" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stopColor="#67e8f9" /><stop offset=".55" stopColor="#818cf8" /><stop offset="1" stopColor="#e879f9" />
+                  </linearGradient>
+                </defs>
+                <path d="M32 132 V92 a68 68 0 0 1 136 0 v40" fill="none" stroke="#fff" strokeWidth="15" strokeLinecap="round" />
+                <path d="M32 132 V92 a68 68 0 0 1 136 0 v40" fill="none" stroke="#67e8f9" strokeWidth="4" strokeDasharray="8 9" strokeLinecap="round" />
+                <rect x="12" y="112" width="42" height="56" rx="19" fill="url(#cup)" />
+                <rect x="146" y="112" width="42" height="56" rx="19" fill="url(#cup)" />
+              </svg>
+              <span className="ad-orbit o1">🎵</span><span className="ad-orbit o2">🎶</span>
+            </div>
+            <div className="ad-eq" aria-hidden="true"><span /><span /><span /><span /><span /><span /></div>
+            <div className="ad-chips"><span>🔊 Deep bass</span><span>🔋 Long battery</span></div>
+            <div className="ad-cta">Shop the sound →</div>
+            <div className="ad-foot">EchoBeat · Sample creative</div>
+          </div>
+        </aside>
       </div>
 
       {/* ------------------------------------------------ modals */}
       {modal && (
         <div className="modal-backdrop" onClick={() => setModal(null)}>
           <div className="modal wide" onClick={(e) => e.stopPropagation()}>
-            <div className="row space-between">
+            <div className="sheet-grab" aria-hidden="true" />
+            <div className="modal-top">
               <h3>
                 {modal === "board" && `📋 ${t.liveBoard}`}
                 {modal === "skills" && `🛠 ${t.mySkills}`}
                 {modal === "mode" && `${modeDef.emoji} ${t.mode}`}
                 {modal === "friends" && `🤝 ${t.myFriends}`}
               </h3>
-              <button className="ghost-btn" onClick={() => setModal(null)}>✕ {t.close}</button>
+              <button className="modal-close" aria-label={t.close} onClick={() => setModal(null)}>✕</button>
             </div>
 
             {modal === "board" && (
               <>
                 <p className="muted small">{t.boardHint}</p>
-                <div className="row">
-                  <input value={boardSearch} onChange={(e) => setBoardSearch(e.target.value)}
-                    placeholder={t.searchSkills} />
-                  <select value={boardModeFilter} onChange={(e) => setBoardModeFilter(e.target.value)}>
-                    <option value="all">All modes</option>
-                    {MODES.filter((m) => m.id !== "kindness-wall").map((m) => (
-                      <option key={m.id} value={m.id}>{m.emoji} {m[uiLang]}</option>
-                    ))}
-                  </select>
+                <input className="board-search" value={boardSearch} onChange={(e) => setBoardSearch(e.target.value)}
+                  placeholder={t.searchSkills} />
+                <div className="board-filters">
+                  <button className={boardModeFilter === "all" ? "on" : ""} onClick={() => setBoardModeFilter("all")}>
+                    {uiLang === "bn" ? "সব মোড" : "All modes"}
+                  </button>
+                  {MODES.filter((m) => m.id !== "kindness-wall").map((m) => (
+                    <button key={m.id} className={boardModeFilter === m.id ? "on" : ""}
+                      onClick={() => setBoardModeFilter(m.id)}>{m.emoji} {m[uiLang]}</button>
+                  ))}
                 </div>
                 <div className="board-list">
                   {filteredBoard.map((b) => (
@@ -900,8 +1055,10 @@ export default function UnknownBuddiesApp() {
                         setMode(m.id); setRole(m.roles[0].id); setTopic(b.skill); setCustomTopic("");
                         startRequest({ mode: m.id, role: m.roles[0].id, topic: b.skill });
                       }}>
-                      <strong>{b.skill}</strong>
-                      <span>🟢 {b.online} {t.helpersOnline} · ⏳ {b.waiting} {t.waiting}</span>
+                      <span className="b-icon">💡</span>
+                      <span><span className="b-name">{b.skill}</span>
+                      <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.waiting}</span></span></span>
+                      <span className="board-verb">{t.illHelp}</span>
                     </button>
                   ))}
                   {filteredBoard.length === 0 && <p className="muted">—</p>}
@@ -912,7 +1069,7 @@ export default function UnknownBuddiesApp() {
             {modal === "skills" && (
               <>
                 <p className="muted small">{t.skillsHint}</p>
-                <label className="check-row">
+                <label className={`avail-toggle ${available ? "on" : ""}`}>
                   <input type="checkbox" checked={available}
                     onChange={(e) => saveSkills(skills, e.target.checked)} />
                   <span><strong>{t.available}</strong></span>
@@ -955,7 +1112,7 @@ export default function UnknownBuddiesApp() {
             )}
 
             {modal === "mode" && (
-              <div className="mode-list">
+              <div className="mode-grid">
                 {MODES.map((m) => (
                   <button key={m.id} className={`mode-card ${mode === m.id ? "selected" : ""}`}
                     onClick={() => {
@@ -963,10 +1120,11 @@ export default function UnknownBuddiesApp() {
                       setModal(null);
                       if (m.id === "kindness-wall") openWall();
                     }}>
-                    <strong>{m.emoji} {m[uiLang]}</strong>
-                    <span className="phase-badge">{phaseLabel(m.phase)}</span>
-                    <span className="muted small">{uiLang === "bn" ? m.taglineBn : m.taglineEn}</span>
-                    {modeWaiting[m.id] ? <span>⏳ {modeWaiting[m.id]} {t.waiting}</span> : null}
+                    <span className={`phase-badge phase-${m.phase}`}>{phaseLabel(m.phase)}</span>
+                    <span className="mi">{m.emoji}</span>
+                    <span className="mn">{m[uiLang]}</span>
+                    <span className="md">{uiLang === "bn" ? m.taglineBn : m.taglineEn}</span>
+                    {modeWaiting[m.id] ? <span className="mode-live">🟢 <span>⏳ {modeWaiting[m.id]} {t.waiting}</span></span> : null}
                   </button>
                 ))}
               </div>
@@ -1043,9 +1201,10 @@ export default function UnknownBuddiesApp() {
       {meetOpen && (
         <div className="modal-backdrop" onClick={() => setMeetOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="row space-between">
+            <div className="sheet-grab" aria-hidden="true" />
+            <div className="modal-top">
               <h3>🎥 Google Meet</h3>
-              <button className="ghost-btn" onClick={() => setMeetOpen(false)}>✕ {t.close}</button>
+              <button className="modal-close" aria-label={t.close} onClick={() => setMeetOpen(false)}>✕</button>
             </div>
             <p className="muted small">⚠️ {t.meetWarn}</p>
             <button className="primary-btn" onClick={() => {
@@ -1077,7 +1236,9 @@ export default function UnknownBuddiesApp() {
       {reportOpen && session && (
         <div className="modal-backdrop" onClick={() => setReportOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>{t.report}</h3>
+            <div className="sheet-grab" aria-hidden="true" />
+            <div className="modal-top"><h3>🚩 {t.report}</h3>
+              <button className="modal-close" aria-label={t.close} onClick={() => setReportOpen(false)}>✕</button></div>
             {["harassment", "sexual", "spam", "personal-info", "threats", "suspected-minor", "self-harm", "other"].map((r) => (
               <button key={r} className="report-reason" onClick={async () => {
                 await api("/api/report", {
