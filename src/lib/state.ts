@@ -35,6 +35,8 @@ export interface RequestRec {
   sessionId?: string;
   /** Users who were notified about this request (for late-claim thank-you). */
   notified: string[];
+  /** Anonymous codes of notified buddies, shown on the finding stage. */
+  notifiedCodes?: string[];
 }
 
 export type FriendState = "none" | "a_requested" | "b_requested" | "friends" | "declined";

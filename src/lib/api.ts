@@ -1,10 +1,11 @@
 import {
   FRIEND_UNLOCK_SECONDS, MAX_MESSAGE_LENGTH, canUsePrivate, complementaryRole,
-  isAgeBand, isModeId, isPrivateMode, modeById, normalizeTopic,
+  isAgeBand, isModeId, isPrivateMode, modeById, normalizeTopic, scopesCompatible,
   type AgeBand, type LangPref, type Scope,
 } from "@shared/constants";
 import { BANGLA_GIFS, STICKERS, parseMeetLink } from "@shared/content";
 import { containsSevereAbuse, filterPersonalInfo } from "@shared/filter";
+import { boardCounts, matchingBuddies, requestView } from "./board";
 import { getDb } from "./db";
 import {
   detectCountry, error, hashToken, json, newBuddyCode, newId,
@@ -19,34 +20,6 @@ import {
 import { getStore, mutate, readState } from "./store";
 
 // ------------------------------------------------------------ helpers
-function boardCounts(state: AppState) {
-  const skills = new Map<string, { skill: string; online: number; waiting: number; modes: Set<string> }>();
-  const ensure = (skill: string) => {
-    const key = normalizeTopic(skill);
-    if (!skills.has(key)) skills.set(key, { skill, online: 0, waiting: 0, modes: new Set() });
-    return skills.get(key)!;
-  };
-  for (const p of Object.values(state.presence)) {
-    if (!p.available) continue;
-    for (const skill of p.skills) ensure(skill).online += 1;
-  }
-  const modeWaiting: Record<string, number> = {};
-  for (const r of Object.values(state.requests)) {
-    if (r.status !== "open") continue;
-    const row = ensure(r.topic);
-    row.waiting += 1;
-    row.modes.add(r.mode);
-    modeWaiting[r.mode] = (modeWaiting[r.mode] || 0) + 1;
-  }
-  return {
-    online: Object.keys(state.presence).length,
-    skills: [...skills.values()]
-      .map((s) => ({ skill: s.skill, online: s.online, waiting: s.waiting, modes: [...s.modes] }))
-      .sort((a, b) => b.online + b.waiting - (a.online + a.waiting)),
-    modeWaiting,
-  };
-}
-
 function sessionActiveMs(sess: SessionRec, now = Date.now()): number {
   if (sess.endedAt) return sess.activeBaseMs;
   return sess.activeBaseMs + Math.max(0, now - sess.activeSince);
@@ -166,7 +139,8 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
   const sessionId = url.searchParams.get("sessionId") || "";
   const sinceMsg = Number(url.searchParams.get("sinceMsg") || 0);
   const state = await readState();
-  const board = boardCounts(state);
+  const board = boardCounts(state, me.id);
+  const blocked = await getDb().blockedPairIds(me.id);
   // 14–17 never receive private-contact alerts (claim requests, friend invites).
   const events = (state.inbox[me.id] || []).filter(
     (ev) => canUsePrivate(me.ageBand) ||
@@ -188,12 +162,11 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     online: board.online,
     board: board.skills,
     modeWaiting: board.modeWaiting,
+    queueCounts: board.queueCounts,
     events,
     session: inSession ? sessionView(sess, me.id) : null,
     messages,
-    myRequest: myRequest
-      ? { id: myRequest.id, mode: myRequest.mode, role: myRequest.role, topic: myRequest.topic, expiresAt: myRequest.expiresAt }
-      : null,
+    myRequest: myRequest ? requestView(state, myRequest, blocked) : null,
     friendsOnline: canUsePrivate(me.ageBand)
       ? friends.filter((f) => state.presence[f.friendId]).map((f) => f.friendId)
       : [],
@@ -211,12 +184,34 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   const skillsFinal = adult ? skills : [];
   const available = adult && body.available === true;
   const country = detectCountry(req);
+  const blocked = await getDb().blockedPairIds(me.id);
+  const notify = new Set<string>();
   await mutate((s) => {
     s.presence[me.id] = { id: me.id, code: me.code, country, skills: skillsFinal, available, lastSeen: Date.now() };
+    // A matching buddy coming online gets notified about open requests,
+    // so a waiting seeker is not stranded with "0 online".
+    if (available) {
+      for (const r of Object.values(s.requests)) {
+        if (r.status !== "open" || r.userId === me.id || blocked.has(r.userId)) continue;
+        const m = modeById(r.mode);
+        if (!m || r.role !== m.roles[0].id) continue;
+        if (!skillsFinal.some((sk) => normalizeTopic(sk) === r.topicNorm)) continue;
+        if (!scopesCompatible(r.scope, r.country, "worldwide", country)) continue;
+        if (r.notified.includes(me.id)) continue;
+        r.notified.push(me.id);
+        (r.notifiedCodes ||= []).push(me.code);
+        pushEvent(s, me.id, "request_notification", {
+          requestId: r.id, mode: r.mode, topic: r.topic, message: r.message,
+          fromCode: r.code, neededRole: complementaryRole(r.mode, r.role),
+          expiresAt: r.expiresAt,
+        }, notify);
+      }
+    }
   });
+  await notifyUsers(notify);
   const state = await readState();
-  const board = boardCounts(state);
-  return json({ online: board.online, board: board.skills, modeWaiting: board.modeWaiting, country, ageBand: me.ageBand });
+  const board = boardCounts(state, me.id);
+  return json({ online: board.online, board: board.skills, modeWaiting: board.modeWaiting, queueCounts: board.queueCounts, country, ageBand: me.ageBand });
 }
 
 async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Response> {
@@ -265,21 +260,32 @@ async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Respon
       id: newId("req_"), userId: me.id, code: me.code, mode, role, topic,
       topicNorm: normalizeTopic(topic), lang, scope, country, message,
       status: "open", createdAt: Date.now(), expiresAt: Date.now() + REQUEST_TTL_MS,
-      notified: [],
+      notified: [], notifiedCodes: [],
     };
-    // Notify available buddies who listed this skill (complementary side).
-    for (const p of Object.values(s.presence)) {
-      if (p.id === me.id || !p.available || blocked.has(p.id)) continue;
-      if (!p.skills.some((sk) => normalizeTopic(sk) === rec.topicNorm)) continue;
-      if (scope === "bd-only" && !(country === "BD" && p.country === "BD")) continue;
-      rec.notified.push(p.id);
-      pushEvent(s, p.id, "request_notification", {
-        requestId: rec.id, mode, topic, message, fromCode: me.code,
-        neededRole: complementaryRole(mode, role), expiresAt: rec.expiresAt,
-      }, notify);
+    // Notify only buddies who can actually take this request (never self,
+    // never same-side). Seeker-like requests notify available skill
+    // listers; helper-like requests wait for a complementary seeker.
+    const modeDef = modeById(mode)!;
+    const matching = matchingBuddies(s, rec, blocked);
+    if (role === modeDef.roles[0].id) {
+      for (const buddy of matching) {
+        rec.notified.push(buddy.id);
+        rec.notifiedCodes!.push(buddy.code);
+        pushEvent(s, buddy.id, "request_notification", {
+          requestId: rec.id, mode, topic, message, fromCode: me.code,
+          neededRole: complementaryRole(mode, role), expiresAt: rec.expiresAt,
+        }, notify);
+      }
     }
     s.requests[rec.id] = rec;
-    return { matched: false as const, requestId: rec.id, notified: rec.notified.length, expiresAt: rec.expiresAt };
+    return {
+      matched: false as const, requestId: rec.id,
+      mode, role, topic, neededRole: complementaryRole(mode, role),
+      matchingOnline: matching.length,
+      matchingCodes: matching.map((b) => b.code),
+      notified: rec.notified.length, notifiedCodes: rec.notifiedCodes,
+      expiresAt: rec.expiresAt,
+    };
   });
   await notifyUsers(notify);
   if ("error" in result) return error("Too many requests. Wait a minute.", 429);
@@ -533,10 +539,12 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
 
   if (head === "identity" && method === "POST") return handleIdentity(req);
   if (head === "public" && method === "GET") {
+    const viewer = await requireAuth(req).catch(() => null);
     const state = await readState();
-    const board = boardCounts(state);
+    const board = boardCounts(state, viewer?.id);
     return json({
       online: board.online, board: board.skills, modeWaiting: board.modeWaiting,
+      queueCounts: board.queueCounts,
       transport: pusherConfigured() ? "pusher+polling" : "polling",
       // Safe health signal: backend kinds only, never env values.
       backends: { store: getStore().kind, db: getDb().kind },

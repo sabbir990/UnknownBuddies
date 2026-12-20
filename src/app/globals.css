@@ -737,3 +737,19 @@ a { color: var(--a2); }
 }
 .primary-btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .ghost-btn.small { padding: 6px 10px; font-size: 12.5px; }
+
+/* queue badges + finding stage + modal footer */
+.segmented button.role-btn { position: relative; padding-right: 26px; }
+.queue-badge {
+  position: absolute; top: 4px; right: 4px; min-width: 19px; height: 19px;
+  padding: 0 5px; border-radius: 99px; display: inline-grid; place-items: center;
+  background: var(--grad); color: #fff; font-size: 11px; font-weight: 900;
+  box-shadow: 0 4px 10px rgba(0,0,0,.35); line-height: 1;
+}
+.queue-badge.zero { background: rgba(255,255,255,.14); color: var(--muted); box-shadow: none; }
+.mode-card .queue-badge.mode-queue { top: 34px; right: 10px; }
+.modal-footer { position: sticky; bottom: 0; padding: 10px 0 2px; background: linear-gradient(transparent, rgba(17,17,41,.92) 40%); }
+.modal-footer .primary-btn { width: 100%; }
+.notified-codes { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin: 10px 0 4px; }
+.notified-chip { padding: 6px 11px; border-radius: 99px; background: rgba(52,211,153,.14); border: 1px solid rgba(52,211,153,.45); font-size: 13px; font-weight: 800; }
+.friends-how { line-height: 1.55; }

@@ -17,6 +17,11 @@ type Tray = "emoji" | "gif" | "sticker" | null;
 
 interface Identity { id: string; token: string; code: string; ageBand?: AgeBand }
 interface BoardSkill { skill: string; online: number; waiting: number; modes: string[] }
+interface MatchingInfo {
+  mode: string; role: string; topic: string; neededRole: string | null;
+  matchingOnline: number; matchingCodes: string[];
+  notified: number; notifiedCodes: string[];
+}
 interface ChatMsg { id: string; sessionId: string; from: string; kind: string; text: string; at: number; reaction?: string }
 interface SessionView {
   id: string; mode: string; topic: string; peerId: string; peerCode: string;
@@ -87,6 +92,11 @@ const STR = {
     needsHelp: "needs help with", inMode: "in",
     inviteFrom: "invited you to chat", accept: "Accept",
     searchSkills: "Search skills…", searchGifs: "Search GIFs (mosharraf, নাটক…)",
+    done: "Done", findingNow: "buddies finding now",
+    lookingFor: "Looking for", matchingOnline: "matching buddies online",
+    notifiedBuddies: "Notified", noMatchingYet: "No matching buddy online right now. Your request stays open — when a matching buddy comes online, they'll be notified.",
+    waitingClaim: "Waiting for one of them to join…",
+    friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. If you clear this browser's site data, you lose access to that identity and its friends list.",
     banglaGifs: "🇧🇩 বাংলা মজার GIF · Bangla movie/natok clips",
   },
   bn: {
@@ -139,6 +149,11 @@ const STR = {
     needsHelp: "সাহায্য দরকার", inMode: "—",
     inviteFrom: "আপনাকে চ্যাটে ডেকেছেন", accept: "গ্রহণ",
     searchSkills: "দক্ষতা খুঁজুন…", searchGifs: "GIF খুঁজুন (mosharraf, নাটক…)",
+    done: "সম্পন্ন", findingNow: "জন বন্ধু এখন খুঁজছেন",
+    lookingFor: "খুঁজছি", matchingOnline: "জন মিলে যাওয়া বন্ধু অনলাইনে",
+    notifiedBuddies: "জানানো হয়েছে", noMatchingYet: "এখন মিলে যাওয়া কোনো বন্ধু অনলাইনে নেই। আপনার অনুরোধ খোলা থাকবে — মিলে যাওয়া বন্ধু অনলাইনে এলে তাকে জানানো হবে।",
+    waitingClaim: "তাদের একজন যোগ দেওয়ার অপেক্ষায়…",
+    friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন।",
     banglaGifs: "🇧🇩 বাংলা মজার GIF · সিনেমা/নাটকের ক্লিপ",
   },
 } as const;
@@ -169,6 +184,8 @@ export default function UnknownBuddiesApp() {
   const [online, setOnline] = useState<number | null>(null);
   const [board, setBoard] = useState<BoardSkill[]>([]);
   const [modeWaiting, setModeWaiting] = useState<Record<string, number>>({});
+  const [queueCounts, setQueueCounts] = useState<Record<string, Record<string, number>>>({});
+  const [matchingInfo, setMatchingInfo] = useState<MatchingInfo | null>(null);
   const [skills, setSkills] = useState<string[]>([]);
   const [available, setAvailable] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
@@ -236,9 +253,12 @@ export default function UnknownBuddiesApp() {
       if (savedSkills) setSkills(JSON.parse(savedSkills) as string[]);
       setAvailable(localStorage.getItem("ub_available") === "1");
     } catch { /* fresh start */ }
-    fetch("/api/public").then((r) => r.json()).then((d) => {
-      setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
-    }).catch(() => undefined);
+    const stored = identityRef.current;
+    fetch("/api/public", stored ? { headers: { Authorization: `Bearer ${stored.token}` } } : undefined)
+      .then((r) => r.json()).then((d) => {
+        setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
+        setQueueCounts(d.queueCounts || {});
+      }).catch(() => undefined);
   }, []);
 
   // No sign-in step exists: the anonymous identity is created silently
@@ -312,6 +332,8 @@ export default function UnknownBuddiesApp() {
       const sid = sessionIdRef.current;
       const d = await api(`/api/sync${sid ? `?sessionId=${encodeURIComponent(sid)}` : ""}`);
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
+      setQueueCounts(d.queueCounts || {});
+      if (d.myRequest) setMatchingInfo(d.myRequest);
       for (const ev of d.events || []) {
         if (seenEventsRef.current.has(ev.id)) continue;
         seenEventsRef.current.add(ev.id);
@@ -368,6 +390,7 @@ export default function UnknownBuddiesApp() {
         }),
       });
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
+      setQueueCounts(d.queueCounts || {});
     } catch { /* transient */ }
   }, [api, ensureIdentity, skills, available]);
 
@@ -485,8 +508,16 @@ export default function UnknownBuddiesApp() {
         setMessages([]); setScreen("chat");
         sync();
       } else {
+        setMatchingInfo({
+          mode: d.mode || m, role: d.role || r, topic: d.topic || top,
+          neededRole: d.neededRole ?? null,
+          matchingOnline: d.matchingOnline ?? 0,
+          matchingCodes: d.matchingCodes || [],
+          notified: d.notified ?? 0, notifiedCodes: d.notifiedCodes || [],
+        });
         setScreen("matching");
-        setStatus(d.notified > 0 ? `🔔 ${d.notified} ${t.helpersOnline}` : "");
+        setStatus("");
+        sync();
       }
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Could not start matching.");
@@ -724,7 +755,7 @@ export default function UnknownBuddiesApp() {
               </button>
               <div className="online-line" aria-live="polite">
                 <span className="online-dot" />
-                <span><b>{online === null ? "…" : online}</b> {t.online}</span>
+                <span><b>{online === null ? "…" : online}</b> {uiLang === "en" && online === 1 ? "buddy online" : t.online}</span>
               </div>
             </div>
             <span className="proto-badge">14+</span>
@@ -814,11 +845,17 @@ export default function UnknownBuddiesApp() {
                   <>
                     <div className="field-label">{uiLang === "bn" ? "আপনার ভূমিকা" : "Your role"}</div>
                     <div className="segmented">
-                      {modeDef.roles.map((r) => (
-                        <button key={r.id} className={role === r.id ? "selected" : ""} onClick={() => setRole(r.id)}>
-                          {r[uiLang]}
-                        </button>
-                      ))}
+                      {modeDef.roles.map((r) => {
+                        const q = queueCounts[mode]?.[r.id] || 0;
+                        return (
+                          <button key={r.id} className={`role-btn ${role === r.id ? "selected" : ""}`}
+                            title={`${q} ${t.findingNow}`} aria-label={`${r[uiLang]} — ${q} ${t.findingNow}`}
+                            onClick={() => setRole(r.id)}>
+                            {r[uiLang]}
+                            <span className={`queue-badge ${q ? "" : "zero"}`} aria-hidden="true">{q}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                     <div className="field-label">{uiLang === "bn" ? "বিষয়" : "Topic"}</div>
                     <div className="chip-grid">
@@ -896,11 +933,33 @@ export default function UnknownBuddiesApp() {
                 {requestNote && (
                   <div className="match-message"><b>{uiLang === "bn" ? "আপনার বার্তা" : "Your message"}</b>{requestNote}</div>
                 )}
-                <div className="match-stats">
-                  <div className="match-stat"><div className="v">{online ?? "…"}</div><div className="k">{t.online}</div></div>
-                  <div className="match-stat"><div className="v">{modeWaiting[mode] || 0}</div><div className="k">{t.waiting}</div></div>
-                  <div className="match-stat"><div className="v">{board.reduce((sum, b) => sum + b.online, 0)}</div><div className="k">{t.helpersOnline}</div></div>
-                </div>
+                {(() => {
+                  const info = matchingInfo;
+                  const mDef = modeById(info?.mode || mode) || modeDef;
+                  const needed = mDef.roles.find((r) => r.id === info?.neededRole);
+                  const codes = info?.notifiedCodes?.length ? info.notifiedCodes : (info?.matchingCodes || []);
+                  return (
+                    <>
+                      <p className="match-status">
+                        {t.lookingFor}: {needed ? needed[uiLang] : ""} · {info?.topic || customTopic.trim() || topic}
+                      </p>
+                      <div className="match-stats">
+                        <div className="match-stat"><div className="v">{info ? info.matchingOnline : "…"}</div><div className="k">{t.matchingOnline}</div></div>
+                        <div className="match-stat"><div className="v">{info ? info.notified : "…"}</div><div className="k">{t.notifiedBuddies}</div></div>
+                      </div>
+                      {codes.length > 0 ? (
+                        <>
+                          <div className="notified-codes">
+                            {codes.map((c) => <span key={c} className="notified-chip">🔔 {c}</span>)}
+                          </div>
+                          <p className="muted small">{t.waitingClaim}</p>
+                        </>
+                      ) : (
+                        <p className="muted small">{t.noMatchingYet}</p>
+                      )}
+                    </>
+                  );
+                })()}
                 <div className="progress-track" aria-hidden="true"><div /></div>
                 <div className="match-meta">
                   <span>{bdOnly ? t.bdOnly : t.worldwide}</span>
@@ -1278,6 +1337,12 @@ export default function UnknownBuddiesApp() {
                     ))}
                   </div>
                 )}
+                <div className="modal-footer">
+                  <button className="primary-btn" onClick={() => {
+                    saveSkills(skills, available);
+                    setModal(null);
+                  }}>✓ {t.done}</button>
+                </div>
               </>
             )}
 
@@ -1296,6 +1361,9 @@ export default function UnknownBuddiesApp() {
                         openGate("private", select);
                       } else select();
                     }}>
+                    <span className={`queue-badge mode-queue ${modeWaiting[m.id] ? "" : "zero"}`}
+                      title={`${modeWaiting[m.id] || 0} ${t.findingNow}`}
+                      aria-label={`${modeWaiting[m.id] || 0} ${t.findingNow}`}>{modeWaiting[m.id] || 0}</span>
                     <span className={`phase-badge phase-${m.phase}`}>{phaseLabel(m.phase)}</span>
                     <span className="age-badge">{isPrivateMode(m.id) ? t.privateBadge : t.publicBadge}</span>
                     <span className="mi">{m.emoji}</span>
@@ -1320,6 +1388,8 @@ export default function UnknownBuddiesApp() {
             )}
             {modal === "friends" && canUsePrivate(ageBand) && (
               <>
+                <p className="muted small friends-how">🤝 {t.friendsHow}</p>
+                {identity && <p className="muted small">{uiLang === "bn" ? "আপনার বন্ধু কোড" : "Your buddy code"}: <code>{identity.code}</code></p>}
                 {friends.length === 0 && <p className="muted">{t.noFriends}</p>}
                 {friends.map((f) => (
                   <div key={f.friendId} className="friend-row">
