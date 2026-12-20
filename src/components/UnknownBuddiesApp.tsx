@@ -96,7 +96,7 @@ const STR = {
     lookingFor: "Looking for", matchingOnline: "matching buddies online",
     notifiedBuddies: "Notified", noMatchingYet: "No matching buddy online right now. Your request stays open — when a matching buddy comes online, they'll be notified.",
     waitingClaim: "Waiting for one of them to join…",
-    friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. If you clear this browser's site data, you lose access to that identity and its friends list.",
+    friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. If you clear this browser's site data, you lose access to that identity and its friends list. In incognito/private browsing, friends work during that session but are gone when the private window closes, because the anonymous identity is wiped.",
     banglaGifs: "🇧🇩 বাংলা মজার GIF · Bangla movie/natok clips",
   },
   bn: {
@@ -153,7 +153,7 @@ const STR = {
     lookingFor: "খুঁজছি", matchingOnline: "জন মিলে যাওয়া বন্ধু অনলাইনে",
     notifiedBuddies: "জানানো হয়েছে", noMatchingYet: "এখন মিলে যাওয়া কোনো বন্ধু অনলাইনে নেই। আপনার অনুরোধ খোলা থাকবে — মিলে যাওয়া বন্ধু অনলাইনে এলে তাকে জানানো হবে।",
     waitingClaim: "তাদের একজন যোগ দেওয়ার অপেক্ষায়…",
-    friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন।",
+    friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন। ইনকগনিটো/প্রাইভেট ব্রাউজিংয়ে সেই সেশনে বন্ধু কাজ করবে, কিন্তু প্রাইভেট উইন্ডো বন্ধ করলেই অজ্ঞাত পরিচয় মুছে যাওয়ায় বন্ধু তালিকাও থাকবে না।",
     banglaGifs: "🇧🇩 বাংলা মজার GIF · সিনেমা/নাটকের ক্লিপ",
   },
 } as const;
