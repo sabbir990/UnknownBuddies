@@ -7,6 +7,9 @@ import {
 } from "@shared/constants";
 import { BANGLA_GIFS, EMOJIS, ICEBREAKERS, STICKERS, parseMeetLink } from "@shared/content";
 import { filterPersonalInfo } from "@shared/filter";
+import {
+  IdentityCreator, SESSION_START_ERROR, withStaleIdentityRetry,
+} from "@/lib/identity-client";
 
 type Screen = "home" | "matching" | "chat" | "ended" | "wall";
 type Modal = "board" | "skills" | "mode" | "friends" | null;
@@ -195,6 +198,7 @@ export default function UnknownBuddiesApp() {
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const identityRef = useRef<Identity | null>(null);
+  const identityCreatorRef = useRef(new IdentityCreator<Identity>());
   const ageBandRef = useRef<AgeBand | null>(null);
   const rulesRef = useRef(false);
   const pendingGateRef = useRef<(() => void) | null>(null);
@@ -214,7 +218,11 @@ export default function UnknownBuddiesApp() {
       const saved = localStorage.getItem("ub_identity");
       if (saved) {
         const idn = JSON.parse(saved) as Identity;
-        setIdentity(idn); identityRef.current = idn;
+        if (idn && typeof idn.id === "string" && typeof idn.token === "string") {
+          setIdentity(idn); identityRef.current = idn;
+        } else {
+          localStorage.removeItem("ub_identity");
+        }
       }
       // Age choice is remembered for this session only.
       const savedBand = sessionStorage.getItem("ub_age_band");
@@ -233,44 +241,73 @@ export default function UnknownBuddiesApp() {
     }).catch(() => undefined);
   }, []);
 
-  const api = useCallback(async (path: string, init: RequestInit = {}) => {
-    const idn = identityRef.current;
-    const res = await fetch(path, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(idn ? { Authorization: `Bearer ${idn.token}` } : {}),
-        ...(init.headers || {}),
-      },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || `${path} ${res.status}`), { data, status: res.status });
-    return data;
-  }, []);
-
-  const ensureIdentity = useCallback(async (band?: AgeBand): Promise<Identity> => {
-    if (identityRef.current) return identityRef.current;
+  // No sign-in step exists: the anonymous identity is created silently
+  // the first time an action needs one, and a stale stored identity is
+  // replaced once with the action retried — users never see auth errors.
+  const createIdentity = useCallback(async (band?: AgeBand): Promise<Identity> => {
     const useBand = band || ageBandRef.current;
-    if (!useBand) throw new Error("Age confirmation required.");
+    if (!useBand || !rulesRef.current) throw new Error(SESSION_START_ERROR);
     const res = await fetch("/api/identity", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ageBand: useBand, rulesConfirmed: true }),
     });
-    if (!res.ok) throw new Error("identity creation failed");
+    if (!res.ok) throw new Error(SESSION_START_ERROR);
     const data = (await res.json()) as Identity;
     localStorage.setItem("ub_identity", JSON.stringify(data));
     setIdentity(data); identityRef.current = data;
     return data;
   }, []);
 
+  const ensureIdentity = useCallback(async (band?: AgeBand): Promise<Identity> => {
+    if (identityRef.current) return identityRef.current;
+    return identityCreatorRef.current.ensure(() => createIdentity(band));
+  }, [createIdentity]);
+
+  const api = useCallback(async (path: string, init: RequestInit = {}) => {
+    const call = async () => {
+      // Auto-create the anonymous identity before any authenticated call.
+      if (!identityRef.current && ageBandRef.current && rulesRef.current) {
+        await ensureIdentity();
+      }
+      const idn = identityRef.current;
+      const res = await fetch(path, {
+        ...init,
+        headers: {
+          "Content-Type": "application/json",
+          ...(idn ? { Authorization: `Bearer ${idn.token}` } : {}),
+          ...(init.headers || {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const message = res.status === 401
+          ? SESSION_START_ERROR
+          : (data.error || `${path} ${res.status}`);
+        throw Object.assign(new Error(message), { data, status: res.status });
+      }
+      return data;
+    };
+    // Stale stored identity (e.g. created before the database was
+    // connected): clear it, create a fresh one silently, retry once.
+    return withStaleIdentityRetry(call, async () => {
+      identityRef.current = null;
+      setIdentity(null);
+      try { localStorage.removeItem("ub_identity"); } catch { /* noop */ }
+      if (ageBandRef.current && rulesRef.current) await ensureIdentity();
+    });
+  }, [ensureIdentity]);
+
   const loadFriends = useCallback(async () => {
-    if (!identityRef.current || !canUsePrivate(ageBandRef.current)) return;
-    try { const d = await api("/api/friends"); setFriends(d.friends || []); } catch { /* offline */ }
-  }, [api]);
+    if (!canUsePrivate(ageBandRef.current) || !rulesRef.current) return;
+    try {
+      await ensureIdentity();
+      const d = await api("/api/friends"); setFriends(d.friends || []);
+    } catch { /* offline */ }
+  }, [api, ensureIdentity]);
 
   // ---------------------------------------------------------- sync loop
   const sync = useCallback(async () => {
-    if (!identityRef.current) return;
+    if (!identityRef.current && !(ageBandRef.current && rulesRef.current)) return;
     try {
       const sid = sessionIdRef.current;
       const d = await api(`/api/sync${sid ? `?sessionId=${encodeURIComponent(sid)}` : ""}`);
@@ -318,17 +355,21 @@ export default function UnknownBuddiesApp() {
   }, [identity, sync, loadFriends]);
 
   // Presence heartbeat (skills + availability feed the live board).
-  const sendPresence = useCallback(async () => {
-    if (!identityRef.current) return;
+  const sendPresence = useCallback(async (nextSkills?: string[], nextAvailable?: boolean) => {
+    if (!ageBandRef.current || !rulesRef.current) return;
     try {
+      await ensureIdentity();
       const adult = canUsePrivate(ageBandRef.current);
       const d = await api("/api/presence", {
         method: "POST",
-        body: JSON.stringify({ skills: adult ? skills : [], available: adult && available }),
+        body: JSON.stringify({
+          skills: adult ? (nextSkills ?? skills) : [],
+          available: adult && (nextAvailable ?? available),
+        }),
       });
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
     } catch { /* transient */ }
-  }, [api, skills, available]);
+  }, [api, ensureIdentity, skills, available]);
 
   useEffect(() => {
     if (!identity) return;
@@ -555,9 +596,14 @@ export default function UnknownBuddiesApp() {
   }
 
   function saveSkills(next: string[], avail: boolean) {
+    if (!canUsePrivate(ageBandRef.current) || !rulesRef.current) {
+      requireGate("private", () => saveSkills(next, avail));
+      return;
+    }
     setSkills(next); setAvailable(avail);
     localStorage.setItem("ub_skills", JSON.stringify(next));
     localStorage.setItem("ub_available", avail ? "1" : "0");
+    void sendPresence(next, avail);
   }
 
   const unlockMs = (session?.friendUnlockSeconds || 120) * 1000;
@@ -1402,8 +1448,12 @@ export default function UnknownBuddiesApp() {
                 <h4>{t.lockedTitle}</h4>
                 <p>{t.lockedBody}</p>
                 <button className="primary-btn" onClick={async () => {
-                  await confirmAge("14-17", gateRules);
-                  setGatePurpose(null); setModal(null); openWall();
+                  try {
+                    await confirmAge("14-17", gateRules);
+                    setGatePurpose(null); setModal(null); openWall();
+                  } catch (err) {
+                    setStatus(err instanceof Error ? err.message : SESSION_START_ERROR);
+                  }
                 }}>💛 {t.wallInstead}</button>
               </div>
             ) : (

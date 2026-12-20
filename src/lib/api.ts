@@ -554,7 +554,7 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
   }
 
   const me = await requireAuth(req);
-  if (!me) return error("Sign-in required (anonymous identity).", 401);
+  if (!me) return error("Something went wrong starting your anonymous session — please try again.", 401);
 
   if (head === "sync" && method === "GET") return handleSync(req, me);
   if (head === "age" && method === "POST") {
