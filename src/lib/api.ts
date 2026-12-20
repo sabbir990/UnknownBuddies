@@ -16,7 +16,7 @@ import { evaluateClaim, findMatch, type MatchCandidate } from "./matching";
 import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
 import { isSingleEmoji, toggleReaction } from "./reactions";
 import {
-  MAX_MESSAGES_PER_SESSION, REQUEST_TTL_MS, discussionRemainingMs,
+  MAX_MESSAGES_PER_SESSION, PRESENCE_TTL_MS, REQUEST_TTL_MS, discussionRemainingMs,
   expireFriendDiscussions, isDiscussionWarning, pushEvent, rateLimit,
   refreshPresenceActivity,
   type AppState, type Msg, type RequestRec, type SessionRec,
@@ -38,7 +38,7 @@ function touchSession(sess: SessionRec, now = Date.now()): void {
   sess.lastActivity = now;
 }
 
-function sessionView(sess: SessionRec, me: string) {
+function sessionView(sess: SessionRec, me: string, state?: AppState) {
   const iAmA = sess.a === me;
   const now = Date.now();
   return {
@@ -67,6 +67,13 @@ function sessionView(sess: SessionRec, me: string) {
       : sess.friendState === "b_requested" ? (iAmA ? "incoming" : "sent")
       : "none",
     peerTyping: (iAmA ? sess.bTypingUntil : sess.aTypingUntil) > now,
+    // Live peer presence: site presence (idle counts) within the TTL.
+    // Typing also proves the peer is here even if a heartbeat was missed.
+    peerOnline: Boolean(
+      ((iAmA ? sess.bTypingUntil : sess.aTypingUntil) > now) ||
+      (state?.presence[iAmA ? sess.b : sess.a] &&
+        now - state.presence[iAmA ? sess.b : sess.a].lastSeen <= PRESENCE_TTL_MS),
+    ),
     peerSeenAt: iAmA ? sess.seenByB : sess.seenByA,
   };
 }
@@ -199,7 +206,7 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     modeWaiting: board.modeWaiting,
     queueCounts: board.queueCounts,
     events,
-    session: inSession ? sessionView(sess, me.id) : null,
+    session: inSession ? sessionView(sess, me.id, state) : null,
     messages,
     myRequest: myRequest ? requestView(state, myRequest, blocked) : null,
     friendsOnline: canUsePrivate(me.ageBand)

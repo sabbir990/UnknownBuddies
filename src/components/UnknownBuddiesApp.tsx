@@ -33,7 +33,7 @@ interface ChatMsg {
 interface SessionView {
   id: string; mode: string; topic: string; peerId: string; peerCode: string;
   ended: boolean; endedByMe: boolean; activeMs: number; friendUnlockSeconds: number;
-  friendState: string; peerTyping: boolean; peerSeenAt: number;
+  friendState: string; peerTyping: boolean; peerSeenAt: number; peerOnline?: boolean;
   endReason?: string | null; friendChat?: boolean;
   expiresAt?: number | null; remainingMs?: number | null; warning?: boolean;
 }
@@ -106,6 +106,8 @@ const STR = {
     discussionEndedBody: "Invite your friend again to open a new conversation.",
     inviteAgain: "Invite your friend again",
     inviteSent: "🔔 Invite sent", buddyOffline: "Buddy is offline right now.",
+    buddyOfflineBanner: "🌙 Buddy is offline — your messages will be here when they return",
+    offlineWord: "offline", endDiscussion: "End discussion",
     searchSkills: "Search skills…", searchGifs: "Search GIFs…",
     done: "Done", findingNow: "buddies finding now",
     lookingFor: "Looking for", matchingOnline: "matching buddies online",
@@ -170,6 +172,8 @@ const STR = {
     discussionEndedBody: "নতুন কথোপকথন খুলতে বন্ধুকে আবার ডাকুন।",
     inviteAgain: "বন্ধুকে আবার ডাকুন",
     inviteSent: "🔔 আমন্ত্রণ পাঠানো হয়েছে", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
+    buddyOfflineBanner: "🌙 বন্ধু অফলাইনে আছেন — ফিরে এলে আপনার মেসেজ এখানেই পাবেন",
+    offlineWord: "অফলাইনে", endDiscussion: "আলোচনা শেষ করুন",
     searchSkills: "দক্ষতা খুঁজুন…", searchGifs: "GIF খুঁজুন (mosharraf, নাটক…)",
     done: "সম্পন্ন", findingNow: "জন বন্ধু এখন খুঁজছেন",
     lookingFor: "খুঁজছি", matchingOnline: "জন মিলে যাওয়া বন্ধু অনলাইনে",
@@ -386,6 +390,14 @@ export default function UnknownBuddiesApp() {
       firstSyncRef.current = false;
       if (d.session) {
         setSession(d.session);
+        // Peer is back (or just messaged): stale invite/offline notice goes.
+        const peerMessaged = Array.isArray(d.messages) &&
+          d.messages.some((m: ChatMsg) => m.from === d.session.peerId);
+        if (d.session.peerOnline || d.session.peerTyping || peerMessaged) {
+          setStatus((prev) =>
+            ([STR.en.buddyOffline, STR.bn.buddyOffline, STR.en.inviteSent, STR.bn.inviteSent] as string[]).includes(prev)
+              ? "" : prev);
+        }
         if (d.session.ended) {
           if (d.session.endReason === "time_expired") setMessages([]);
           setScreen((prev) => (prev === "chat" ? "ended" : prev));
@@ -1097,15 +1109,15 @@ export default function UnknownBuddiesApp() {
           {screen === "chat" && session && (
             <section className="screen chat-card">
               <div className="chat-header">
-                <div className="chat-avatar">😄</div>
+                <div className={`chat-avatar ${session.peerOnline === false ? "peer-offline" : ""}`}>😄</div>
                 <div className="chat-who">
                   <div className="chat-name">Buddy {session.peerCode}
                     <span className="topic-tag">{session.friendChat
                       ? `🤝 ${t.friendDiscussion}`
                       : `${modeById(session.mode)?.emoji} ${session.topic}`}</span>
                   </div>
-                  <div className="chat-status"><span className="live-dot-sm" />
-                    {session.friendChat ? t.friendDiscussion : modeById(session.mode)?.[uiLang]} · {session.peerTyping ? t.typing : (uiLang === "bn" ? "অনলাইনে" : "online")}
+                  <div className="chat-status"><span className={`live-dot-sm ${session.peerOnline === false ? "offline" : ""}`} />
+                    {session.friendChat ? t.friendDiscussion : modeById(session.mode)?.[uiLang]} · {session.peerTyping ? t.typing : session.peerOnline === false ? t.offlineWord : (uiLang === "bn" ? "অনলাইনে" : "online")}
                   </div>
                 </div>
                 <div className="chat-header-actions">
@@ -1153,7 +1165,12 @@ export default function UnknownBuddiesApp() {
                   </div>
                 </div>
               )}
-              {status && <p className="status">{status}</p>}
+              {session.peerOnline === false && !session.ended && (
+                <p className="offline-banner" role="status">{t.buddyOfflineBanner}</p>
+              )}
+              {status && status !== t.buddyOffline && status !== t.inviteSent && (
+                <p className="status">{status}</p>
+              )}
 
               <div className="messages">
                 {messages.map((m) => {
@@ -1339,8 +1356,12 @@ export default function UnknownBuddiesApp() {
 
               <div className="composer-wrap">
               <div className="chat-actions">
-                <button className="next-btn" onClick={() => endChat(true)}>{t.next} ⏭</button>
-                <button className="danger" onClick={() => endChat(false)}>{t.end}</button>
+                {!session.friendChat && (
+                  <button className="next-btn" onClick={() => endChat(true)}>{t.next} ⏭</button>
+                )}
+                <button className="danger" onClick={() => endChat(false)}>
+                  {session.friendChat ? t.endDiscussion : t.end}
+                </button>
               </div>
 
               <form className="composer" onSubmit={(e) => { e.preventDefault(); sendMessage("text", input); }}>
