@@ -20,7 +20,7 @@ describe("per-tab presence (tab close / reopen)", () => {
   it("reopening in a new tab restores presence; stale tabs prune", () => {
     const s = emptyState();
     const now = Date.now();
-    s.presence["u_b"] = { id: "u_b", code: "moon-222", country: null, skills: ["Math"], available: true, lastSeen: now - 60_000, tabs: { tab_old: now - 60_000 } };
+    s.presence["u_b"] = { id: "u_b", code: "moon-222", country: null, skills: ["Math"], available: true, lastSeen: now - 120_000, tabs: { tab_old: now - 120_000 } };
     touchPresenceTab(s.presence["u_b"], "tab_new", now);
     pruneState(s, now);
     expect(s.presence["u_b"]?.tabs).toEqual({ tab_new: now });

@@ -96,6 +96,8 @@ const STR = {
     ended: "Chat ended", again: "Find another buddy", home: "Back home",
     opener: "Opener", sampleAd: "Sample ad",
     boardHint: "Tap a skill to send a request to matching buddies online now.",
+    awaiting: "awaiting",
+    boardCountHint: "Counts are other buddies — you are never counted. Windows in the same Chrome profile share one identity, so they count as one buddy; use incognito or a different browser for a separate buddy.",
     skillsHint: "List what you can help with. When someone needs it, you'll get a notification here.",
     customSkill: "Add your own skill…", add: "Add",
     noFriends: "No friends yet. Chat for 2 minutes and add someone you click with.",
@@ -168,6 +170,8 @@ const STR = {
     ended: "চ্যাট শেষ", again: "আরেকজন বন্ধু খুঁজুন", home: "হোমে ফিরুন",
     opener: "ওপেনার", sampleAd: "নমুনা বিজ্ঞাপন",
     boardHint: "একটি দক্ষতায় ট্যাপ করলে অনলাইনে থাকা মিলে যাওয়া বন্ধুদের কাছে অনুরোধ যাবে।",
+    awaiting: "জন অপেক্ষমাণ",
+    boardCountHint: "সংখ্যাগুলো অন্য বন্ধুদের — আপনি কখনো গণনায় আসেন না। একই Chrome প্রোফাইলের উইন্ডোগুলো একই পরিচয় ভাগ করে, তাই সেগুলো একজন বন্ধু হিসেবেই গণনা হয়; আলাদা বন্ধুর জন্য ইনকগনিটো বা অন্য ব্রাউজার ব্যবহার করুন।",
     skillsHint: "আপনি কীতে সাহায্য করতে পারেন লিখুন। কারো দরকার হলে এখানে নোটিফিকেশন পাবেন।",
     customSkill: "নিজের দক্ষতা যোগ করুন…", add: "যোগ",
     noFriends: "এখনো বন্ধু নেই। ২ মিনিট কথা বলে পছন্দের কাউকে যোগ করুন।",
@@ -1718,6 +1722,7 @@ export default function UnknownBuddiesApp() {
             {modal === "board" && (
               <>
                 <p className="muted small">{t.boardHint}</p>
+                <p className="muted small">{t.boardCountHint}</p>
                 <input className="board-search" value={boardSearch} onChange={(e) => setBoardSearch(e.target.value)}
                   placeholder={t.searchSkills} />
                 <div className="board-filters">
@@ -1742,7 +1747,7 @@ export default function UnknownBuddiesApp() {
                         }}>
                         <span className="b-icon">💡</span>
                         <span><span className="b-name">{b.skill}</span>
-                        <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.waiting}</span></span></span>
+                        <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.awaiting}</span></span></span>
                         <span className="board-verb">{t.privateBadge}</span>
                       </button>
                       {(b.friends || []).map((bf) => (

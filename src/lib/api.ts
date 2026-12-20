@@ -288,7 +288,7 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   await mutate((s) => {
     const prev = s.presence[me.id];
     // Unchanged heartbeat within a few seconds: skip the write entirely
-    // (mutate() detects the no-op). Presence TTL is 30s, heartbeat 12s,
+    // (mutate() detects the no-op). Presence TTL is 90s, heartbeat 12s,
     // so refreshing lastSeen every beat only added write contention.
     if (prev && now0 - prev.lastSeen < 6000 && prev.available === available &&
         prev.country === country &&

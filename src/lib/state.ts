@@ -118,7 +118,13 @@ export function emptyState(): AppState {
   return { version: 0, presence: {}, requests: {}, sessions: {}, messages: {}, inbox: {}, rate: {} };
 }
 
-export const PRESENCE_TTL_MS = 30_000;
+// 90s, not 30s: Chrome intensively throttles timers in hidden/occluded
+// windows to about one wake-up per minute, so a listed helper whose
+// window sits behind others heartbeats ~60s apart and vanished from
+// the Live Board under a 30s TTL while their window was still open.
+// Normal tab close still drops presence instantly via pagehide; this
+// grace only covers throttled heartbeats and abrupt crashes.
+export const PRESENCE_TTL_MS = 90_000;
 export const REQUEST_TTL_MS = 10 * 60_000;
 export const SESSION_TTL_MS = 2 * 60 * 60_000;
 export const INBOX_TTL_MS = 30 * 60_000;
