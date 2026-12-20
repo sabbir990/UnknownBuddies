@@ -69,6 +69,10 @@ export interface SessionRec {
   expiresAt?: number;
   endReason?: "time_expired" | "ended";
   friendState: FriendState;
+  /** Users who tapped "Not now" on the 2:00 add-friend prompt in THIS
+   *  session. Per-user and server-side, so the prompt never reappears on
+   *  the next poll/reload for them, while the buddy can still ask. */
+  friendPromptDismissedBy?: string[];
   /** Active-chat clock for the 2:00 friend unlock; pauses on long silence. */
   activeBaseMs: number;
   activeSince: number;

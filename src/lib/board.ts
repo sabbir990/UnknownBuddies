@@ -102,6 +102,27 @@ export function matchingBuddies(
     .map((r) => ({ id: r.userId, code: r.code }));
 }
 
+/** Why nobody was notified, so "0 notified" is never a silent mystery:
+ *  - "self": the only listed matching buddy is YOU (same browser in both
+ *    windows shares one identity; you can't notify/help yourself).
+ *  - "not-available": matching buddies listed the skill but their
+ *    Available toggle is off, so they are not notified.
+ *  - "none": genuinely nobody matching is around yet. */
+export type NotifyHint = "self" | "not-available" | "none" | null;
+export function notifyHint(
+  state: AppState,
+  req: { userId: string; mode: string; role: string; topicNorm: string },
+  matchingCount: number,
+): NotifyHint {
+  const mode = modeById(req.mode);
+  if (!mode || req.role !== mode.roles[0].id || matchingCount > 0) return null;
+  const listed = Object.values(state.presence)
+    .filter((p) => p.skills.some((sk) => normalizeTopic(sk) === req.topicNorm));
+  if (listed.some((p) => p.id === req.userId && p.available)) return "self";
+  if (listed.length) return "not-available";
+  return "none";
+}
+
 /** Specific finding-stage view for my open request. */
 export function requestView(state: AppState, rec: RequestRec, blocked: Set<string> = new Set()) {
   const matching = matchingBuddies(state, rec, blocked);
@@ -116,5 +137,6 @@ export function requestView(state: AppState, rec: RequestRec, blocked: Set<strin
     matchingCodes: matching.map((m) => m.code),
     notified: rec.notified.length,
     notifiedCodes,
+    hint: notifyHint(state, rec, matching.length),
   };
 }

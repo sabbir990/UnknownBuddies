@@ -6,7 +6,7 @@ import {
 } from "@shared/constants";
 import { BANGLA_GIFS, STICKERS, parseMeetLink } from "@shared/content";
 import { containsSevereAbuse, filterPersonalInfo } from "@shared/filter";
-import { boardCounts, matchingBuddies, requestView } from "./board";
+import { boardCounts, matchingBuddies, notifyHint, requestView } from "./board";
 import { getDb } from "./db";
 import {
   detectCountry, error, hashToken, json, newBuddyCode, newId,
@@ -16,7 +16,7 @@ import { evaluateClaim, findMatch, type MatchCandidate } from "./matching";
 import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
 import { isSingleEmoji, toggleReaction } from "./reactions";
 import {
-  INBOX_TTL_MS, MAX_MESSAGES_PER_SESSION, PRESENCE_TTL_MS, REQUEST_TTL_MS, discussionRemainingMs,
+  INBOX_TTL_MS, MAX_MESSAGES_PER_SESSION, PRESENCE_TTL_MS, REQUEST_TTL_MS, discussionRemainingMs, pruneState,
   activeFriendDiscussion, consumeFriendInvite, expireFriendDiscussions,
   isDiscussionWarning, isExpiredFriendInvite,
   pushEvent, queueFriendInvite, rateLimit, refreshPresenceActivity,
@@ -67,6 +67,7 @@ function sessionView(sess: SessionRec, me: string, state?: AppState) {
       : sess.friendState === "declined" ? "declined"
       : sess.friendState === "a_requested" ? (iAmA ? "sent" : "incoming")
       : sess.friendState === "b_requested" ? (iAmA ? "incoming" : "sent")
+      : sess.friendPromptDismissedBy?.includes(me) ? "dismissed"
       : "none",
     peerTyping: (iAmA ? sess.bTypingUntil : sess.aTypingUntil) > now,
     // Live peer presence: site presence (idle counts) within the TTL.
@@ -189,11 +190,17 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     });
     await notifyUsers(notify);
   }
-  const state = await readState();
-  const friends = await getDb().listFriends(me.id);
+  // One state load (not two) and the two Neon lookups in parallel:
+  // every open window polls this every ~2.5s, so each saved round
+  // trip is felt directly as button responsiveness.
+  const state = due ? await readState() : raw;
+  if (!due) pruneState(state, now);
+  const [friends, blocked] = await Promise.all([
+    canUsePrivate(me.ageBand) ? getDb().listFriends(me.id) : Promise.resolve([]),
+    getDb().blockedPairIds(me.id),
+  ]);
   const board = boardCounts(state, me.id,
-    canUsePrivate(me.ageBand) ? new Set(friends.map((f) => f.friendId)) : new Set());
-  const blocked = await getDb().blockedPairIds(me.id);
+    new Set(friends.map((f) => f.friendId)));
   // 14–17 never receive private-contact alerts (claim requests, friend invites).
   // Expired queued invites never pop up late.
   const events = (state.inbox[me.id] || []).filter(
@@ -244,6 +251,19 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     session: sess ? sessionView(sess, me.id, state) : null,
     messages,
     myRequest: myRequest ? requestView(state, myRequest, blocked) : null,
+    // State-derived claim notices: open requests that notified me. The
+    // modal must survive reload/background/missed polls, not depend on
+    // catching one inbox event exactly once.
+    pendingNotices: canUsePrivate(me.ageBand)
+      ? Object.values(state.requests)
+          .filter((r) => r.status === "open" && r.userId !== me.id &&
+            r.notified.includes(me.id) && !blocked.has(r.userId))
+          .map((r) => ({
+            requestId: r.id, mode: r.mode, topic: r.topic, message: r.message,
+            fromCode: r.code, neededRole: complementaryRole(r.mode, r.role),
+            expiresAt: r.expiresAt,
+          }))
+      : [],
     friendsOnline: canUsePrivate(me.ageBand)
       ? friends.filter((f) => state.presence[f.friendId]).map((f) => f.friendId)
       : [],
@@ -264,8 +284,19 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   const tabId = str(body.tabId, 80) || null;
   const blocked = await getDb().blockedPairIds(me.id);
   const notify = new Set<string>();
+  const now0 = Date.now();
   await mutate((s) => {
-    const prevTabs = s.presence[me.id]?.tabs;
+    const prev = s.presence[me.id];
+    // Unchanged heartbeat within a few seconds: skip the write entirely
+    // (mutate() detects the no-op). Presence TTL is 30s, heartbeat 12s,
+    // so refreshing lastSeen every beat only added write contention.
+    if (prev && now0 - prev.lastSeen < 6000 && prev.available === available &&
+        prev.country === country &&
+        JSON.stringify(prev.skills) === JSON.stringify(skillsFinal) &&
+        (!tabId || (prev.tabs && tabId in prev.tabs))) {
+      return;
+    }
+    const prevTabs = prev?.tabs;
     s.presence[me.id] = {
       id: me.id, code: me.code, country, skills: skillsFinal, available,
       tabs: prevTabs, lastSeen: Date.now(),
@@ -372,6 +403,7 @@ async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Respon
       mode, role, topic, neededRole: complementaryRole(mode, role),
       matchingOnline: matching.length,
       matchingCodes: matching.map((b) => b.code),
+      hint: notifyHint(s, rec, matching.length),
       notified: rec.notified.length, notifiedCodes: rec.notifiedCodes,
       expiresAt: rec.expiresAt,
     };
@@ -554,7 +586,12 @@ async function handleSessionAction(
         return { ok: true as const };
       }
       case "seen": {
-        if (sess.a === me.id) sess.seenByA = now; else sess.seenByB = now;
+        // Advance only to the newest peer message; repeat polls with
+        // nothing new change nothing and write nothing.
+        const latestPeer = (s.messages[sessionId] || [])
+          .reduce((max, m) => (m.from === peer && m.at > max ? m.at : max), 0);
+        if (sess.a === me.id) { if (latestPeer > sess.seenByA) sess.seenByA = latestPeer; }
+        else if (latestPeer > sess.seenByB) sess.seenByB = latestPeer;
         return { ok: true as const };
       }
       case "reaction": {
@@ -595,6 +632,14 @@ async function handleSessionAction(
           pushEvent(s, peer, "friend_added", { sessionId, friendId: me.id }, notify);
           pushEvent(s, me.id, "friend_added", { sessionId, friendId: peer }, notify);
           return { ok: true as const, friendState: "friends" as const };
+        }
+        if (act === "dismiss") {
+          // "Not now" on the 2:00 prompt: remember per user for this
+          // session only. The buddy is unaffected and can still ask;
+          // the quiet Add-friend option stays in the chat status bar.
+          const list = (sess.friendPromptDismissedBy ||= []);
+          if (!list.includes(me.id)) list.push(me.id);
+          return { ok: true as const, friendState: "dismissed" as const };
         }
         if (act === "decline") {
           sess.friendState = "declined";

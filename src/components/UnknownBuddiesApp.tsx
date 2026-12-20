@@ -31,6 +31,7 @@ interface MatchingInfo {
   mode: string; role: string; topic: string; neededRole: string | null;
   matchingOnline: number; matchingCodes: string[];
   notified: number; notifiedCodes: string[];
+  hint?: "self" | "not-available" | "none" | null;
 }
 interface ChatMsg {
   id: string; sessionId: string; from: string; kind: string; text: string; at: number;
@@ -90,7 +91,7 @@ const STR = {
     report: "Report", block: "Block", end: "End", next: "Next buddy",
     placeholder: "Message your buddy…", typing: "Buddy is typing…",
     addFriend: "Add as friend", friendIn: "Friend unlocks in", friendReady: "🔓 Add friend ready",
-    friendPrompt: "You've been chatting for 2 minutes — buddies already?",
+    friendPrompt: "You've chatted for 2 minutes — add each other as friends?",
     waitingAccept: "Waiting for them to accept…", friendAdded: "Friend added 🤝",
     ended: "Chat ended", again: "Find another buddy", home: "Back home",
     opener: "Opener", sampleAd: "Sample ad",
@@ -121,6 +122,9 @@ const STR = {
     done: "Done", findingNow: "buddies finding now",
     lookingFor: "Looking for", matchingOnline: "other matching buddies online",
     notifiedBuddies: "Notified", noMatchingYet: "No matching buddy online right now. Your request stays open — when a matching buddy comes online, they'll be notified.",
+    hintSelf: "The only listed buddy for this topic is you — both windows share one identity, and you can't notify yourself. Test with a different browser/incognito window for the other buddy.",
+    hintNotAvailable: "A buddy listed this skill but their Available toggle is off, so they weren't notified. Your request stays open — they'll be notified when they turn Available on.",
+    listedNotAvailable: "⚠️ You're listed, but Available is OFF — seekers won't notify you. Turn Available on to get requests.",
     waitingClaim: "Waiting for one of them to join…",
     friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. A Friend's Discussion stays open for 30 minutes, then closes and its messages are deleted. If you clear this browser's site data, you lose access to that identity and its friends list. In incognito/private browsing, friends work during that session but are gone when the private window closes, because the anonymous identity is wiped.",
     banglaGifs: "🇧🇩 Bangla movie and drama clips",
@@ -159,7 +163,7 @@ const STR = {
     report: "রিপোর্ট", block: "ব্লক", end: "শেষ", next: "পরের বন্ধু",
     placeholder: "বন্ধুকে মেসেজ করুন…", typing: "বন্ধু লিখছে…",
     addFriend: "বন্ধু হিসেবে যোগ করুন", friendIn: "বন্ধু যোগ খুলবে", friendReady: "🔓 বন্ধু যোগ প্রস্তুত",
-    friendPrompt: "২ মিনিট কথা হয়েছে — বন্ধু হয়ে গেছেন?",
+    friendPrompt: "২ মিনিট কথা হয়েছে — একে অপরকে বন্ধু হিসেবে যোগ করবেন?",
     waitingAccept: "তাদের গ্রহণের অপেক্ষায়…", friendAdded: "বন্ধু যোগ হয়েছে 🤝",
     ended: "চ্যাট শেষ", again: "আরেকজন বন্ধু খুঁজুন", home: "হোমে ফিরুন",
     opener: "ওপেনার", sampleAd: "নমুনা বিজ্ঞাপন",
@@ -190,6 +194,9 @@ const STR = {
     done: "সম্পন্ন", findingNow: "জন বন্ধু এখন খুঁজছেন",
     lookingFor: "খুঁজছি", matchingOnline: "জন অন্য মিলে যাওয়া বন্ধু অনলাইনে",
     notifiedBuddies: "জানানো হয়েছে", noMatchingYet: "এখন মিলে যাওয়া কোনো বন্ধু অনলাইনে নেই। আপনার অনুরোধ খোলা থাকবে — মিলে যাওয়া বন্ধু অনলাইনে এলে তাকে জানানো হবে।",
+    hintSelf: "এই বিষয়ে তালিকাভুক্ত একমাত্র বন্ধু আপনি নিজেই — দুটি উইন্ডো একই পরিচয় ভাগ করে, নিজেকে জানানো যায় না। অন্য বন্ধুর জন্য আলাদা ব্রাউজার/ইনকগনিটো উইন্ডো ব্যবহার করুন।",
+    hintNotAvailable: "একজন বন্ধু এই দক্ষতা তালিকায় রেখেছেন কিন্তু তার Available বন্ধ, তাই তাকে জানানো হয়নি। আপনার অনুরোধ খোলা থাকবে — তিনি Available চালু করলেই জানানো হবে।",
+    listedNotAvailable: "⚠️ আপনি তালিকায় আছেন, কিন্তু Available বন্ধ — সাহায্যপ্রার্থীরা আপনাকে জানাতে পারবে না। অনুরোধ পেতে Available চালু করুন।",
     waitingClaim: "তাদের একজন যোগ দেওয়ার অপেক্ষায়…",
     friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। বন্ধুর আলোচনা ৩০ মিনিট খোলা থাকে, তারপর বন্ধ হয়ে বার্তাগুলো মুছে যায়। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন। ইনকগনিটো/প্রাইভেট ব্রাউজিংয়ে সেই সেশনে বন্ধু কাজ করবে, কিন্তু প্রাইভেট উইন্ডো বন্ধ করলেই অজ্ঞাত পরিচয় মুছে যাওয়ায় বন্ধু তালিকাও থাকবে না।",
     banglaGifs: "🇧🇩 বাংলা সিনেমা ও নাটকের ক্লিপ",
@@ -257,6 +264,9 @@ export default function UnknownBuddiesApp() {
   const [wallText, setWallText] = useState("");
   const [replyText, setReplyText] = useState<Record<string, string>>({});
   const [portal, setPortal] = useState(false);
+  // Which button action is in flight, so taps show feedback instantly
+  // and double-taps cannot queue duplicate requests behind slow polls.
+  const [busy, setBusy] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const identityRef = useRef<Identity | null>(null);
@@ -266,6 +276,9 @@ export default function UnknownBuddiesApp() {
   const pendingGateRef = useRef<(() => void) | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const syncRef = useRef<(() => Promise<void>) | null>(null);
+  const syncInFlightRef = useRef(false);
+  const syncQueuedRef = useRef(false);
+  const lastSeenSentRef = useRef<{ sessionId: string; at: number } | null>(null);
   const seenEventsRef = useRef<Set<string>>(new Set());
   const firstSyncRef = useRef(true);
   const screenRef = useRef<Screen>("home");
@@ -368,6 +381,8 @@ export default function UnknownBuddiesApp() {
       const idn = identityRef.current;
       const res = await fetch(path, {
         ...init,
+        // A hung request must not leave a button dead forever.
+        signal: init.signal ?? AbortSignal.timeout(15_000),
         headers: {
           "Content-Type": "application/json",
           ...(idn ? { Authorization: `Bearer ${idn.token}` } : {}),
@@ -428,6 +443,15 @@ export default function UnknownBuddiesApp() {
   // ---------------------------------------------------------- sync loop
   const sync = useCallback(async () => {
     if (!identityRef.current && !(ageBandRef.current && rulesRef.current)) return;
+    // Coalesce polls: on a slow connection a 2.5s interval otherwise
+    // piles up overlapping syncs that saturate the browser's per-host
+    // connection pool, and button taps then wait behind polls and look
+    // dead. One in flight + at most one queued re-run.
+    if (syncInFlightRef.current) { syncQueuedRef.current = true; return; }
+    // Background windows don't poll; visibilitychange syncs on return.
+    // With several windows open this frees connections for the visible one.
+    if (typeof document !== "undefined" && document.hidden && !firstSyncRef.current) return;
+    syncInFlightRef.current = true;
     try {
       const sid = sessionIdRef.current;
       const d = await api(`/api/sync${sid ? `?sessionId=${encodeURIComponent(sid)}` : ""}`);
@@ -444,6 +468,7 @@ export default function UnknownBuddiesApp() {
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
       setQueueCounts(d.queueCounts || {});
       if (d.myRequest) setMatchingInfo(d.myRequest);
+      if (Array.isArray(d.pendingNotices)) setNotices(d.pendingNotices);
       // Events are hints; the server session record is the truth. On
       // reload the inbox replays old matched/chat_ended events — acting
       // on them blindly reopened ended chats as a blank screen with no
@@ -458,7 +483,10 @@ export default function UnknownBuddiesApp() {
         if (ev.type === "matched") newMatchedId = ev.data.sessionId;
         else if (ev.type === "chat_ended") newEndedIds.push(ev.data.sessionId);
         else if (ev.type === "request_notification") {
-          if (!firstSync && canUsePrivate(ageBandRef.current)) {
+          // Show even on first sync after reload/reopen while the
+          // request is still open — suppressing it lost the modal.
+          if (canUsePrivate(ageBandRef.current) &&
+              (typeof ev.data.expiresAt !== "number" || Date.now() <= ev.data.expiresAt)) {
             setNotices((prev) => [...prev.filter((n) => n.requestId !== ev.data.requestId), ev.data as Notice]);
           }
         } else if (ev.type === "thank_you") {
@@ -533,10 +561,24 @@ export default function UnknownBuddiesApp() {
       if (Array.isArray(d.messages) && d.messages.length) {
         setMessages(d.messages);
         if (sess && !sess.ended) {
-          api(`/api/sessions/${sess.id}/seen`, { method: "POST", body: "{}" }).catch(() => undefined);
+          // Seen receipt only when a NEW peer message arrived — posting
+          // it on every poll was a state write per user per 2.5s.
+          const latestPeer = d.messages.reduce(
+            (max: number, m: ChatMsg) => (m.from === sess.peerId && m.at > max ? m.at : max), 0);
+          const sent = lastSeenSentRef.current;
+          if (latestPeer > 0 && (!sent || sent.sessionId !== sess.id || latestPeer > sent.at)) {
+            lastSeenSentRef.current = { sessionId: sess.id, at: latestPeer };
+            api(`/api/sessions/${sess.id}/seen`, { method: "POST", body: "{}" }).catch(() => undefined);
+          }
         }
       }
-    } catch { /* transient */ }
+    } catch { /* transient */ } finally {
+      syncInFlightRef.current = false;
+      if (syncQueuedRef.current) {
+        syncQueuedRef.current = false;
+        setTimeout(() => { void syncRef.current?.(); }, 30);
+      }
+    }
   }, [api, loadFriends]);
 
   useEffect(() => { syncRef.current = sync; }, [sync]);
@@ -699,6 +741,8 @@ export default function UnknownBuddiesApp() {
     if (m === "kindness-wall") { openWall(); return; }
     // Re-searching after a chat: drop the dead session completely so no
     // poll can resurrect its ended screen over the fresh queue screen.
+    if (busy === "start") return;
+    setBusy("start");
     dismissEnded();
     sessionIdRef.current = null;
     setSession(null); setMessages([]);
@@ -725,6 +769,7 @@ export default function UnknownBuddiesApp() {
           matchingOnline: d.matchingOnline ?? 0,
           matchingCodes: d.matchingCodes || [],
           notified: d.notified ?? 0, notifiedCodes: d.notifiedCodes || [],
+          hint: d.hint ?? null,
         });
         setScreen("matching");
         setStatus("");
@@ -733,6 +778,7 @@ export default function UnknownBuddiesApp() {
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Could not start matching.");
     } finally {
+      setBusy(null);
       setTimeout(() => setPortal(false), reducedMotion ? 50 : 650);
     }
   }
@@ -741,6 +787,8 @@ export default function UnknownBuddiesApp() {
     requireGate("private", () => { void doClaimNotice(notice); });
   }
   async function doClaimNotice(notice: Notice) {
+    if (busy) return;
+    setBusy(`claim:${notice.requestId}`);
     try {
       await ensureIdentity();
       const d = await api(`/api/requests/${notice.requestId}/claim`, {
@@ -756,7 +804,7 @@ export default function UnknownBuddiesApp() {
       setNotices((prev) => prev.filter((n) => n.requestId !== notice.requestId));
       if (e.data?.thankYou) setThankYou(notice.topic);
       else setStatus(e.message);
-    }
+    } finally { setBusy(null); }
   }
 
   async function sendMessage(kind: string, textRaw: string) {
@@ -791,11 +839,17 @@ export default function UnknownBuddiesApp() {
   async function sessionAction(action: string, body: Record<string, unknown> = {}) {
     const sid = sessionIdRef.current;
     if (!sid) return;
+    const key = action === "friend" || action === "end"
+      ? `${action}:${String(body.action || "")}` : null;
+    if (key && busy) return;
+    if (key) setBusy(key);
     try {
       await api(`/api/sessions/${sid}/${action}`, { method: "POST", body: JSON.stringify(body) });
       sync();
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Action failed.");
+    } finally {
+      if (key) setBusy(null);
     }
   }
 
@@ -953,7 +1007,10 @@ export default function UnknownBuddiesApp() {
               {n.message && <div className="notice-problem">“{n.message}”</div>}
               <div className="countdown-track"><div style={{ width: `${Math.min(100, (secs / total) * 100)}%` }} /></div>
               <div className="row">
-                <button className="primary-btn small" onClick={() => claimNotice(n)}>{t.illHelp}</button>
+                <button className="primary-btn small" disabled={busy === `claim:${n.requestId}`}
+                  onClick={() => claimNotice(n)}>
+                  {busy === `claim:${n.requestId}` ? "⏳ …" : t.illHelp}
+                </button>
                 <button className="ghost-btn" onClick={() =>
                   setNotices((prev) => prev.filter((x) => x.requestId !== n.requestId))}>{t.dismiss}</button>
               </div>
@@ -1155,8 +1212,10 @@ export default function UnknownBuddiesApp() {
                     </button>
                   </>
                 ) : (
-                  <button className="start-btn" onClick={() => startRequest()}>
-                    {mode === "kindness-wall" ? t.wallTitle : `${t.findBuddy} →`}
+                  <button className="start-btn" disabled={busy === "start"}
+                    onClick={() => startRequest()}>
+                    {busy === "start" ? "⏳ …"
+                      : mode === "kindness-wall" ? t.wallTitle : `${t.findBuddy} →`}
                   </button>
                 )}
                 <p className="start-notify">🔔 {t.boardHint}</p>
@@ -1211,7 +1270,11 @@ export default function UnknownBuddiesApp() {
                           <p className="muted small">{t.waitingClaim}</p>
                         </>
                       ) : (
-                        <p className="muted small">{t.noMatchingYet}</p>
+                        <p className="muted small">
+                          {info?.hint === "self" ? t.hintSelf
+                            : info?.hint === "not-available" ? t.hintNotAvailable
+                            : t.noMatchingYet}
+                        </p>
                       )}
                     </>
                   );
@@ -1296,11 +1359,21 @@ export default function UnknownBuddiesApp() {
                   <span className="status-chip session-chip">⏱ {fmtMs(activeMs)} · {modeById(session.mode)?.[uiLang]}</span>
                 )}
                 {canUsePrivate(ageBand) && (
-                <span className={`status-chip friend-chip ${unlocked ? "unlocked" : ""}`}>
-                  {session.friendState === "friends" ? `🤝 ${t.friendAdded}`
-                    : unlocked ? t.friendReady
-                    : `🔒 ${t.friendIn} ${fmtMs(unlockMs - activeMs)}`}
-                </span>
+                  unlocked && (session.friendState === "dismissed" || session.friendState === "declined") ? (
+                    // Quiet option stays after "Not now": tap to add later.
+                    <button className="status-chip friend-chip unlocked"
+                      disabled={Boolean(busy)}
+                      onClick={() => sessionAction("friend", { action: "request" })}>
+                      🔓 {t.addFriend}
+                    </button>
+                  ) : (
+                    <span className={`status-chip friend-chip ${unlocked ? "unlocked" : ""}`}>
+                      {session.friendState === "friends" ? `🤝 ${t.friendAdded}`
+                        : session.friendState === "sent" ? `⏳ ${t.waitingAccept}`
+                        : unlocked ? t.friendReady
+                        : `🔒 ${t.friendIn} ${fmtMs(unlockMs - activeMs)}`}
+                    </span>
+                  )
                 )}
                 <button className="opener-btn" onClick={() => setOpenerOpen(!openerOpen)}>✨ {t.opener}</button>
               </div>
@@ -1388,10 +1461,16 @@ export default function UnknownBuddiesApp() {
                 <div className="friend-card">
                   <p>{t.friendPrompt}</p>
                   <div className="row">
-                    <button className="primary-btn small"
-                      onClick={() => sessionAction("friend", { action: "request" })}>{t.addFriend}</button>
-                    <button className="ghost-btn" onClick={() =>
-                      setSession({ ...session, friendState: "declined" })}>{t.dismiss}</button>
+                    <button className="primary-btn small" disabled={Boolean(busy)}
+                      onClick={() => sessionAction("friend", { action: "request" })}>
+                      {busy === "friend:request" ? "⏳ …" : t.addFriend}
+                    </button>
+                    <button className="ghost-btn" onClick={() => {
+                      // Persisted server-side per session: never re-pops
+                      // on the next poll or reload. Chip keeps the option.
+                      setSession({ ...session, friendState: "dismissed" });
+                      void sessionAction("friend", { action: "dismiss" });
+                    }}>{t.dismiss}</button>
                   </div>
                 </div>
               )}
@@ -1400,8 +1479,10 @@ export default function UnknownBuddiesApp() {
                 <div className="friend-card">
                   <p>{t.friendPrompt}</p>
                   <div className="row">
-                    <button className="primary-btn small"
-                      onClick={() => sessionAction("friend", { action: "accept" })}>{t.addFriend}</button>
+                    <button className="primary-btn small" disabled={Boolean(busy)}
+                      onClick={() => sessionAction("friend", { action: "accept" })}>
+                      {busy === "friend:accept" ? "⏳ …" : t.addFriend}
+                    </button>
                     <button className="ghost-btn"
                       onClick={() => sessionAction("friend", { action: "decline" })}>{t.dismiss}</button>
                   </div>
@@ -1511,10 +1592,11 @@ export default function UnknownBuddiesApp() {
               <div className="composer-wrap">
               <div className="chat-actions">
                 {!session.friendChat && (
-                  <button className="next-btn" onClick={() => endChat(true)}>{t.next} ⏭</button>
+                  <button className="next-btn" disabled={Boolean(busy)}
+                    onClick={() => endChat(true)}>{busy ? "⏳ …" : `${t.next} ⏭`}</button>
                 )}
-                <button className="danger" onClick={() => endChat(false)}>
-                  {session.friendChat ? t.endDiscussion : t.end}
+                <button className="danger" disabled={Boolean(busy)} onClick={() => endChat(false)}>
+                  {busy === "end:" ? "⏳ …" : session.friendChat ? t.endDiscussion : t.end}
                 </button>
               </div>
 
@@ -1699,6 +1781,9 @@ export default function UnknownBuddiesApp() {
             {modal === "skills" && canUsePrivate(ageBand) && (
               <>
                 <p className="muted small">{t.skillsHint}</p>
+                {skills.length > 0 && !available && (
+                  <p className="status">{t.listedNotAvailable}</p>
+                )}
                 <label className={`avail-toggle ${available ? "on" : ""}`}>
                   <input type="checkbox" checked={available}
                     onChange={(e) => saveSkills(skills, e.target.checked)} />

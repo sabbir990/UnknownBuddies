@@ -159,7 +159,13 @@ export async function mutate<T>(
     const state = await store.load();
     const expected = state.version;
     pruneState(state);
+    const before = JSON.stringify(state);
     const result = fn(state);
+    // No-op mutations (seen already recorded, unchanged presence
+    // heartbeat, ...) must not rewrite the whole state document: with
+    // several chats polling, those writes were pure CAS contention
+    // that made real button actions queue behind them.
+    if (JSON.stringify(state) === before) return { result, state };
     state.version = expected + 1;
     if (await store.save(state, expected)) return { result, state };
   }
