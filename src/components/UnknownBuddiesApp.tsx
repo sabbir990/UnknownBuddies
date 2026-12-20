@@ -10,6 +10,9 @@ import { filterPersonalInfo } from "@shared/filter";
 import {
   IdentityCreator, SESSION_START_ERROR, withStaleIdentityRetry,
 } from "@/lib/identity-client";
+import type { EmojiGroup } from "@shared/emoji-data";
+
+const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "😡", "👍", "👎", "🔥", "🎉", "🙏"];
 
 type Screen = "home" | "matching" | "chat" | "ended" | "wall";
 type Modal = "board" | "skills" | "mode" | "friends" | null;
@@ -23,7 +26,10 @@ interface MatchingInfo {
   matchingOnline: number; matchingCodes: string[];
   notified: number; notifiedCodes: string[];
 }
-interface ChatMsg { id: string; sessionId: string; from: string; kind: string; text: string; at: number; reaction?: string }
+interface ChatMsg {
+  id: string; sessionId: string; from: string; kind: string; text: string; at: number;
+  reaction?: string; reactions?: Record<string, string>;
+}
 interface SessionView {
   id: string; mode: string; topic: string; peerId: string; peerCode: string;
   ended: boolean; endedByMe: boolean; activeMs: number; friendUnlockSeconds: number;
@@ -99,6 +105,7 @@ const STR = {
     waitingClaim: "Waiting for one of them to join…",
     friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. If you clear this browser's site data, you lose access to that identity and its friends list. In incognito/private browsing, friends work during that session but are gone when the private window closes, because the anonymous identity is wiped.",
     banglaGifs: "🇧🇩 বাংলা মজার GIF · Bangla movie/natok clips",
+    reactTitle: "React with any emoji", searchEmoji: "Search emoji…", showMore: "Show more",
   },
   bn: {
     online: "জন বন্ধু অনলাইনে", tagline: "বন্ধুর সাহায্যে বন্ধু — অজ্ঞাতভাবে।",
@@ -156,6 +163,7 @@ const STR = {
     waitingClaim: "তাদের একজন যোগ দেওয়ার অপেক্ষায়…",
     friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন। ইনকগনিটো/প্রাইভেট ব্রাউজিংয়ে সেই সেশনে বন্ধু কাজ করবে, কিন্তু প্রাইভেট উইন্ডো বন্ধ করলেই অজ্ঞাত পরিচয় মুছে যাওয়ায় বন্ধু তালিকাও থাকবে না।",
     banglaGifs: "🇧🇩 বাংলা মজার GIF · সিনেমা/নাটকের ক্লিপ",
+    reactTitle: "যেকোনো ইমোজি দিয়ে রিঅ্যাক্ট করুন", searchEmoji: "ইমোজি খুঁজুন…", showMore: "আরও দেখুন",
   },
 } as const;
 
@@ -197,6 +205,11 @@ export default function UnknownBuddiesApp() {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
   const [tray, setTray] = useState<Tray>(null);
+  const [reactFor, setReactFor] = useState<string | null>(null);
+  const [reactSearch, setReactSearch] = useState("");
+  const [reactGroup, setReactGroup] = useState(0);
+  const [reactVisible, setReactVisible] = useState(240);
+  const [emojiGroups, setEmojiGroups] = useState<EmojiGroup[]>([]);
   const [traySearch, setTraySearch] = useState("");
   const [openerOpen, setOpenerOpen] = useState(false);
   const [openerIdx, setOpenerIdx] = useState(0);
@@ -459,7 +472,7 @@ export default function UnknownBuddiesApp() {
   // Esc closes tray / modals.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setTray(null); setModal(null); setMeetOpen(false); setReportOpen(false); }
+      if (e.key === "Escape") { setTray(null); setModal(null); setMeetOpen(false); setReportOpen(false); setReactFor(null); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -613,6 +626,29 @@ export default function UnknownBuddiesApp() {
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Action failed.");
     }
+  }
+
+  // Full keyboard emoji set loads lazily the first time the picker opens,
+  // so the ~3,700-emoji dataset stays out of the initial bundle.
+  useEffect(() => {
+    if (!reactFor || emojiGroups.length) return;
+    import("@shared/emoji-data").then((m) => setEmojiGroups(m.EMOJI_GROUPS)).catch(() => undefined);
+  }, [reactFor, emojiGroups.length]);
+
+  function chooseReaction(messageId: string, emoji: string) {
+    const myId = identityRef.current?.id;
+    // Optimistic toggle/replace; server + sync confirm for both buddies.
+    if (myId) {
+      setMessages((prev) => prev.map((m) => {
+        if (m.id !== messageId) return m;
+        const reactions = { ...(m.reactions || {}) };
+        if (reactions[myId] === emoji) delete reactions[myId];
+        else reactions[myId] = emoji;
+        return { ...m, reactions, reaction: undefined };
+      }));
+    }
+    setReactFor(null); setReactSearch("");
+    void sessionAction("reaction", { messageId, emoji });
   }
 
   async function endChat(next: boolean) {
@@ -1101,13 +1137,24 @@ export default function UnknownBuddiesApp() {
                           </span>
                         )}
                         {m.kind === "text" && m.text}
-                        {m.reaction && <span className="reaction-badge">{m.reaction}</span>}
+                        {(() => {
+                          const counts = new Map<string, number>();
+                          for (const e of Object.values(m.reactions || {})) counts.set(e, (counts.get(e) || 0) + 1);
+                          if (!counts.size && m.reaction) counts.set(m.reaction, 1);
+                          if (!counts.size) return null;
+                          return (
+                            <span className="reaction-badge">
+                              {[...counts.entries()].map(([e, n]) => `${e}${n > 1 ? ` ${n}` : ""}`).join(" ")}
+                            </span>
+                          );
+                        })()}
                         {mine && session.peerSeenAt >= m.at && <span className="seen"><b>✓✓</b> Seen</span>}
                       </div>
-                      {!mine && (
-                        <button className="react-btn" aria-label="React"
-                          onClick={() => sessionAction("reaction", { messageId: m.id, emoji: "❤️" })}>❤️</button>
-                      )}
+                      <button className={`react-btn ${identity && m.reactions?.[identity.id] ? "reacted" : ""}`}
+                        aria-label={t.reactTitle} title={t.reactTitle}
+                        onClick={() => { setReactFor(m.id); setReactSearch(""); setReactVisible(240); }}>
+                        {(identity && m.reactions?.[identity.id]) || "😊"}
+                      </button>
                     </div>
                   );
                 })}
@@ -1135,6 +1182,65 @@ export default function UnknownBuddiesApp() {
                       onClick={() => sessionAction("friend", { action: "accept" })}>{t.addFriend}</button>
                     <button className="ghost-btn"
                       onClick={() => sessionAction("friend", { action: "decline" })}>{t.dismiss}</button>
+                  </div>
+                </div>
+              )}
+
+              {reactFor && (
+                <div className="react-backdrop" onClick={() => setReactFor(null)}>
+                  <div className="react-picker" role="dialog" aria-label={t.reactTitle}
+                    onClick={(e) => e.stopPropagation()}>
+                    <div className="react-head">
+                      <strong>{t.reactTitle}</strong>
+                      <button className="tray-close" aria-label={t.close} onClick={() => setReactFor(null)}>
+                        ✕ {t.close}
+                      </button>
+                    </div>
+                    <div className="react-quick">
+                      {QUICK_REACTIONS.map((e) => (
+                        <button key={e} className="react-quick-btn" aria-label={e}
+                          onClick={() => chooseReaction(reactFor, e)}>{e}</button>
+                      ))}
+                    </div>
+                    <div className="tray-search">
+                      <input value={reactSearch} autoFocus
+                        onChange={(e) => { setReactSearch(e.target.value); setReactVisible(240); }}
+                        placeholder={t.searchEmoji} />
+                    </div>
+                    {!reactSearch.trim() && (
+                      <div className="react-groups">
+                        {emojiGroups.map((g, i) => (
+                          <button key={g.name} className={i === reactGroup ? "selected" : ""}
+                            onClick={() => { setReactGroup(i); setReactVisible(240); }}>
+                            {g.emojis[0]?.[0]} {g.name.split(" &")[0]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {(() => {
+                      const q = reactSearch.trim().toLowerCase();
+                      const all = q
+                        ? emojiGroups.flatMap((g) => g.emojis).filter(([, name]) => name.includes(q))
+                        : (emojiGroups[reactGroup]?.emojis || []);
+                      const shown = all.slice(0, reactVisible);
+                      return (
+                        <>
+                          <div className="react-grid">
+                            {shown.map(([e, name]) => (
+                              <button key={`${e}-${name}`} className="tray-emoji" title={name} aria-label={name}
+                                onClick={() => chooseReaction(reactFor, e)}>{e}</button>
+                            ))}
+                            {!emojiGroups.length && <p className="muted small">…</p>}
+                          </div>
+                          {all.length > shown.length && (
+                            <button className="ghost-btn react-more"
+                              onClick={() => setReactVisible((v) => v + 240)}>
+                              {t.showMore} ({all.length - shown.length})
+                            </button>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               )}

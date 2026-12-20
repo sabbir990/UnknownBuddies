@@ -76,7 +76,9 @@ export interface Msg {
   kind: MsgKind;
   text: string;
   at: number;
-  reaction?: string;
+  reaction?: string; // legacy single reaction
+  /** Per-buddy reactions: userId -> one emoji. Both buddies can react. */
+  reactions?: Record<string, string>;
 }
 
 export interface EventRec {

@@ -13,6 +13,7 @@ import {
 } from "./http";
 import { evaluateClaim, findMatch, type MatchCandidate } from "./matching";
 import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
+import { isSingleEmoji, toggleReaction } from "./reactions";
 import {
   MAX_MESSAGES_PER_SESSION, REQUEST_TTL_MS, pushEvent, rateLimit, refreshPresenceActivity,
   type AppState, type Msg, type RequestRec, type SessionRec,
@@ -457,9 +458,13 @@ async function handleSessionAction(
       }
       case "reaction": {
         const msg = (s.messages[sessionId] || []).find((m) => m.id === str(body.messageId, 60));
-        if (msg) msg.reaction = str(body.emoji, 8) || "❤️";
+        if (!msg) return { error: "not_found" as const };
+        // Any single keyboard emoji; same again removes mine, a different
+        // one replaces mine. Text/links/multi-emoji are rejected.
+        if (!isSingleEmoji(body.emoji)) return { error: "emoji" as const };
+        const reactions = toggleReaction(msg, me.id, body.emoji);
         pushEvent(s, peer, "message", { sessionId }, notify);
-        return { ok: true as const };
+        return { ok: true as const, reactions };
       }
       case "end": {
         endSession(s, notify, sess, me.id);
@@ -510,7 +515,9 @@ async function handleSessionAction(
     return error(
       result.error === "locked"
         ? `Friend unlock opens after ${FRIEND_UNLOCK_SECONDS / 60}:00 of active chat.`
-        : result.error === "age"
+        : result.error === "emoji"
+          ? "Pick one emoji to react with."
+          : result.error === "age"
           ? "Adding friends is 18+. The Kindness Wall is public and open from 14+."
           : "Action not available.",
       409,
