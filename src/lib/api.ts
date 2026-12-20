@@ -17,7 +17,8 @@ import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
 import { isSingleEmoji, toggleReaction } from "./reactions";
 import {
   INBOX_TTL_MS, MAX_MESSAGES_PER_SESSION, PRESENCE_TTL_MS, REQUEST_TTL_MS, discussionRemainingMs,
-  expireFriendDiscussions, isDiscussionWarning, isExpiredFriendInvite,
+  activeFriendDiscussion, consumeFriendInvite, expireFriendDiscussions,
+  isDiscussionWarning, isExpiredFriendInvite,
   pushEvent, queueFriendInvite, rateLimit, refreshPresenceActivity,
   removePresenceTab, touchPresenceTab,
   type AppState, type Msg, type RequestRec, type SessionRec,
@@ -794,6 +795,22 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     const from = await getDb().getIdentity(fromId);
     const notify = new Set<string>();
     const { result } = await mutate((s) => {
+      // Double-accept (double tap / two tabs): return the discussion that
+      // is already open, never create a duplicate. Any still-pending
+      // invite for it is consumed so it cannot open a second one later.
+      const existing = activeFriendDiscussion(s, me.id, fromId);
+      if (existing) {
+        consumeFriendInvite(s, fromId, me.id);
+        return {
+          sessionId: existing.id, topic: existing.topic, friendChat: true,
+          expiresAt: existing.expiresAt,
+          remainingMs: discussionRemainingMs(existing),
+        };
+      }
+      // Guard: accepting requires a pending, unexpired invite from this
+      // friend to me, consumed atomically in this same mutation. An
+      // uninvited, expired, or wrong-direction accept opens nothing.
+      if (!consumeFriendInvite(s, fromId, me.id)) return null;
       const sess = createSession(
         s, notify,
         { id: fromId, code: from?.code || "buddy" }, { id: me.id, code: me.code },
@@ -806,6 +823,9 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
         expiresAt: sess.expiresAt, remainingMs: discussionRemainingMs(sess),
       };
     });
+    if (!result) {
+      return error("That invitation is no longer available. Ask your friend to invite you again.", 409);
+    }
     await notifyUsers(notify);
     return json(result);
   }

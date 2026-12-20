@@ -283,3 +283,37 @@ export function isExpiredFriendInvite(ev: EventRec, now = Date.now()): boolean {
   return ev.type === "friend_invite" &&
     typeof ev.data.expiresAt === "number" && now > ev.data.expiresAt;
 }
+
+/** Atomically consume a pending Friend's Discussion invite from `fromId`
+ *  to `toId`. Returns the invite only if it exists and is unexpired;
+ *  expired invites are removed and never accepted. Wrong-direction or
+ *  missing invites return null. Call inside the state mutation so two
+ *  accepts cannot both consume the same invite. */
+export function consumeFriendInvite(
+  s: AppState, fromId: string, toId: string, now = Date.now(),
+): EventRec | null {
+  const inbox = s.inbox[toId];
+  if (!inbox) return null;
+  const idx = inbox.findIndex(
+    (e) => e.type === "friend_invite" && e.data.fromId === fromId,
+  );
+  if (idx === -1) return null;
+  const [ev] = inbox.splice(idx, 1);
+  if (!inbox.length) delete s.inbox[toId];
+  if (isExpiredFriendInvite(ev, now)) return null;
+  return ev;
+}
+
+/** The pair's currently active Friend's Discussion, if any. Used so a
+ *  double-accept returns the existing discussion instead of creating a
+ *  duplicate session. */
+export function activeFriendDiscussion(
+  s: AppState, x: string, y: string, now = Date.now(),
+): SessionRec | null {
+  const active = Object.values(s.sessions).filter((sess) =>
+    sess.friendChat && !sess.endedAt &&
+    (!sess.expiresAt || sess.expiresAt > now) &&
+    ((sess.a === x && sess.b === y) || (sess.a === y && sess.b === x)));
+  active.sort((m, n) => n.createdAt - m.createdAt);
+  return active[0] || null;
+}

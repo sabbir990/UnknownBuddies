@@ -114,7 +114,7 @@ const STR = {
     chatGone: "This chat is no longer available.",
     inviteAgain: "Invite your friend again",
     inviteSent: "🔔 Invite sent", inviting: "Inviting…", invitationSent: "Invitation sent ✓", buddyOffline: "Buddy is offline right now.",
-    friendBadge: "🤝 Friend", invitationQueued: "🔔 Invitation sent — your buddy will see it when they open UnknownBuddy.",
+    friendBadge: "🤝 Friend", inviteExpired: "That invitation is no longer available. Ask your friend to invite you again.", invitationQueued: "🔔 Invitation sent — your buddy will see it when they open UnknownBuddy.",
     buddyOfflineBanner: "🌙 Buddy is offline — your messages will be here when they return",
     offlineWord: "offline", endDiscussion: "End discussion",
     searchSkills: "Search skills…", searchGifs: "Search GIFs…",
@@ -183,7 +183,7 @@ const STR = {
     chatGone: "এই চ্যাটটি আর পাওয়া যাচ্ছে না।",
     inviteAgain: "বন্ধুকে আবার ডাকুন",
     inviteSent: "🔔 আমন্ত্রণ পাঠানো হয়েছে", inviting: "ডাকছি…", invitationSent: "আমন্ত্রণ পাঠানো হয়েছে ✓", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
-    friendBadge: "🤝 বন্ধু", invitationQueued: "🔔 আমন্ত্রণ পাঠানো হয়েছে — বন্ধু UnknownBuddy খুললেই দেখতে পাবেন।",
+    friendBadge: "🤝 বন্ধু", inviteExpired: "সেই আমন্ত্রণটি আর পাওয়া যাচ্ছে না। বন্ধুকে আবার ডাকতে বলুন।", invitationQueued: "🔔 আমন্ত্রণ পাঠানো হয়েছে — বন্ধু UnknownBuddy খুললেই দেখতে পাবেন।",
     buddyOfflineBanner: "🌙 বন্ধু অফলাইনে আছেন — ফিরে এলে আপনার মেসেজ এখানেই পাবেন",
     offlineWord: "অফলাইনে", endDiscussion: "আলোচনা শেষ করুন",
     searchSkills: "দক্ষতা খুঁজুন…", searchGifs: "GIF খুঁজুন (mosharraf, নাটক…)",
@@ -1834,11 +1834,17 @@ export default function UnknownBuddiesApp() {
             <p>🤝 <strong>{inviteFrom.fromCode}</strong> {t.inviteFrom}</p>
             <div className="row center-row">
               <button className="primary-btn small" onClick={async () => {
-                const d = await api("/api/friends/invite-accept", {
-                  method: "POST", body: JSON.stringify({ fromId: inviteFrom.fromId }),
-                });
-                sessionIdRef.current = d.sessionId;
-                setInviteFrom(null); setMessages([]); setScreen("chat"); sync();
+                try {
+                  const d = await api("/api/friends/invite-accept", {
+                    method: "POST", body: JSON.stringify({ fromId: inviteFrom.fromId }),
+                  });
+                  sessionIdRef.current = d.sessionId;
+                  setInviteFrom(null); setMessages([]); setScreen("chat"); sync();
+                } catch {
+                  // Expired/consumed invite: close the popup kindly instead
+                  // of leaving it stuck on screen.
+                  setInviteFrom(null); setStatus(t.inviteExpired);
+                }
               }}>{t.accept}</button>
               <button className="ghost-btn" onClick={() => setInviteFrom(null)}>{t.dismiss}</button>
             </div>
