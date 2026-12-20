@@ -226,33 +226,38 @@ class PostgresDb implements Db {
   }
   async listFriendsAndBlocked(id: string) {
     const sql = await this.sql();
+    // Plain UNION ALL rows (kind-tagged): one Neon round trip, no
+    // json_agg cleverness to break on the serverless driver.
     const rows = await sql`
-      SELECT
-        (SELECT COALESCE(json_agg(f ORDER BY f.created_at DESC), '[]'::json) FROM (
-           SELECT CASE WHEN user_a = ${id} THEN user_b ELSE user_a END AS friend_id,
-                  i.code AS friend_code,
-                  CASE WHEN user_a = ${id} THEN nick_a ELSE nick_b END AS nickname,
-                  met_mode, met_topic, created_at
-           FROM friendships
-           JOIN identities i
-             ON i.id = CASE WHEN user_a = ${id} THEN user_b ELSE user_a END
-           WHERE user_a = ${id} OR user_b = ${id}
-         ) f) AS friends,
-        (SELECT COALESCE(json_agg(other), '[]'::json) FROM (
-           SELECT blocked_id AS other FROM blocks WHERE blocker_id = ${id}
-           UNION SELECT blocker_id AS other FROM blocks WHERE blocked_id = ${id}
-         ) b) AS blocked`;
-    const r = (rows[0] || {}) as Record<string, unknown>;
-    const parse = (v: unknown): Record<string, unknown>[] =>
-      Array.isArray(v) ? v as Record<string, unknown>[]
-      : typeof v === "string" ? JSON.parse(v) as Record<string, unknown>[] : [];
-    const friends: FriendRow[] = parse(r.friends).map((f) => ({
-      friendId: String(f.friend_id), friendCode: String(f.friend_code),
-      nickname: f.nickname ? String(f.nickname) : null,
-      metMode: String(f.met_mode), metTopic: String(f.met_topic),
-      createdAt: Number(f.created_at),
-    }));
-    const blocked = new Set(parse(r.blocked).map((b) => String(b)));
+      SELECT 'friend' AS kind,
+             CASE WHEN fr.user_a = ${id} THEN fr.user_b ELSE fr.user_a END AS friend_id,
+             i.code AS friend_code,
+             CASE WHEN fr.user_a = ${id} THEN fr.nick_a ELSE fr.nick_b END AS nickname,
+             fr.met_mode AS met_mode, fr.met_topic AS met_topic,
+             fr.created_at AS created_at, NULL::text AS other
+      FROM friendships fr
+      JOIN identities i
+        ON i.id = CASE WHEN fr.user_a = ${id} THEN fr.user_b ELSE fr.user_a END
+      WHERE fr.user_a = ${id} OR fr.user_b = ${id}
+      UNION ALL
+      SELECT 'blocked', NULL, NULL, NULL, NULL, NULL, NULL, blocked_id
+      FROM blocks WHERE blocker_id = ${id}
+      UNION ALL
+      SELECT 'blocked', NULL, NULL, NULL, NULL, NULL, NULL, blocker_id
+      FROM blocks WHERE blocked_id = ${id}`;
+    const friends: FriendRow[] = [];
+    const blocked = new Set<string>();
+    for (const r of rows as Record<string, unknown>[]) {
+      if (r.kind === "friend") {
+        friends.push({
+          friendId: String(r.friend_id), friendCode: String(r.friend_code),
+          nickname: r.nickname ? String(r.nickname) : null,
+          metMode: String(r.met_mode), metTopic: String(r.met_topic),
+          createdAt: Number(r.created_at),
+        });
+      } else if (r.other) blocked.add(String(r.other));
+    }
+    friends.sort((x, y) => y.createdAt - x.createdAt);
     return { friends, blocked };
   }
   async setNickname(ownerId: string, friendId: string, nickname: string) {
