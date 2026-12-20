@@ -34,6 +34,8 @@ interface SessionView {
   id: string; mode: string; topic: string; peerId: string; peerCode: string;
   ended: boolean; endedByMe: boolean; activeMs: number; friendUnlockSeconds: number;
   friendState: string; peerTyping: boolean; peerSeenAt: number;
+  endReason?: string | null; friendChat?: boolean;
+  expiresAt?: number | null; remainingMs?: number | null; warning?: boolean;
 }
 interface Friend {
   friendId: string; friendCode: string; nickname: string | null;
@@ -97,14 +99,20 @@ const STR = {
     strictNote: "Strict matching: same mode + same topic + complementary role. No random fallback.",
     launch: "Launch", nextPhase: "Next", later: "Later",
     needsHelp: "needs help with", inMode: "in",
-    inviteFrom: "invited you to chat", accept: "Accept",
-    searchSkills: "Search skills…", searchGifs: "Search GIFs (mosharraf, নাটক…)",
+    inviteFrom: "invited you to a Friend's Discussion", accept: "Accept",
+    friendDiscussion: "Friend's Discussion", discussionLeft: "left",
+    discussionWarning: "5 minutes left — this discussion will close soon. Open a new conversation to continue.",
+    discussionEndedTitle: "This Friend's Discussion has ended",
+    discussionEndedBody: "Invite your friend again to open a new conversation.",
+    inviteAgain: "Invite your friend again",
+    inviteSent: "🔔 Invite sent", buddyOffline: "Buddy is offline right now.",
+    searchSkills: "Search skills…", searchGifs: "Search GIFs…",
     done: "Done", findingNow: "buddies finding now",
     lookingFor: "Looking for", matchingOnline: "matching buddies online",
     notifiedBuddies: "Notified", noMatchingYet: "No matching buddy online right now. Your request stays open — when a matching buddy comes online, they'll be notified.",
     waitingClaim: "Waiting for one of them to join…",
-    friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. If you clear this browser's site data, you lose access to that identity and its friends list. In incognito/private browsing, friends work during that session but are gone when the private window closes, because the anonymous identity is wiped.",
-    banglaGifs: "🇧🇩 বাংলা মজার GIF · Bangla movie/natok clips",
+    friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. A Friend's Discussion stays open for 30 minutes, then closes and its messages are deleted. If you clear this browser's site data, you lose access to that identity and its friends list. In incognito/private browsing, friends work during that session but are gone when the private window closes, because the anonymous identity is wiped.",
+    banglaGifs: "🇧🇩 Bangla movie and drama clips",
     reactTitle: "React with any emoji", searchEmoji: "Search emoji…", showMore: "Show more",
   },
   bn: {
@@ -155,14 +163,20 @@ const STR = {
     strictNote: "কঠোর ম্যাচিং: একই মোড + একই বিষয় + পরিপূরক ভূমিকা। কোনো এলোমেলো ফলব্যাক নেই।",
     launch: "লঞ্চ", nextPhase: "পরবর্তী", later: "পরে",
     needsHelp: "সাহায্য দরকার", inMode: "—",
-    inviteFrom: "আপনাকে চ্যাটে ডেকেছেন", accept: "গ্রহণ",
+    inviteFrom: "আপনাকে বন্ধুর আলোচনায় ডেকেছেন", accept: "গ্রহণ",
+    friendDiscussion: "বন্ধুর আলোচনা", discussionLeft: "বাকি",
+    discussionWarning: "৫ মিনিট বাকি — এই আলোচনা শীঘ্রই বন্ধ হবে। চালিয়ে যেতে নতুন কথোপকথন খুলুন।",
+    discussionEndedTitle: "এই বন্ধুর আলোচনা শেষ হয়েছে",
+    discussionEndedBody: "নতুন কথোপকথন খুলতে বন্ধুকে আবার ডাকুন।",
+    inviteAgain: "বন্ধুকে আবার ডাকুন",
+    inviteSent: "🔔 আমন্ত্রণ পাঠানো হয়েছে", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
     searchSkills: "দক্ষতা খুঁজুন…", searchGifs: "GIF খুঁজুন (mosharraf, নাটক…)",
     done: "সম্পন্ন", findingNow: "জন বন্ধু এখন খুঁজছেন",
     lookingFor: "খুঁজছি", matchingOnline: "জন মিলে যাওয়া বন্ধু অনলাইনে",
     notifiedBuddies: "জানানো হয়েছে", noMatchingYet: "এখন মিলে যাওয়া কোনো বন্ধু অনলাইনে নেই। আপনার অনুরোধ খোলা থাকবে — মিলে যাওয়া বন্ধু অনলাইনে এলে তাকে জানানো হবে।",
     waitingClaim: "তাদের একজন যোগ দেওয়ার অপেক্ষায়…",
-    friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন। ইনকগনিটো/প্রাইভেট ব্রাউজিংয়ে সেই সেশনে বন্ধু কাজ করবে, কিন্তু প্রাইভেট উইন্ডো বন্ধ করলেই অজ্ঞাত পরিচয় মুছে যাওয়ায় বন্ধু তালিকাও থাকবে না।",
-    banglaGifs: "🇧🇩 বাংলা মজার GIF · সিনেমা/নাটকের ক্লিপ",
+    friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। বন্ধুর আলোচনা ৩০ মিনিট খোলা থাকে, তারপর বন্ধ হয়ে বার্তাগুলো মুছে যায়। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন। ইনকগনিটো/প্রাইভেট ব্রাউজিংয়ে সেই সেশনে বন্ধু কাজ করবে, কিন্তু প্রাইভেট উইন্ডো বন্ধ করলেই অজ্ঞাত পরিচয় মুছে যাওয়ায় বন্ধু তালিকাও থাকবে না।",
+    banglaGifs: "🇧🇩 বাংলা সিনেমা ও নাটকের ক্লিপ",
     reactTitle: "যেকোনো ইমোজি দিয়ে রিঅ্যাক্ট করুন", searchEmoji: "ইমোজি খুঁজুন…", showMore: "আরও দেখুন",
   },
 } as const;
@@ -361,6 +375,7 @@ export default function UnknownBuddiesApp() {
           setThankYou(String(ev.data.topic || ""));
           setNotices((prev) => prev.filter((n) => normalizeTopic(n.topic) !== normalizeTopic(String(ev.data.topic || ""))));
         } else if (ev.type === "chat_ended") {
+          if (ev.data.endReason === "time_expired") setMessages([]);
           setScreen((prev) => (prev === "chat" ? "ended" : prev));
         } else if (ev.type === "friend_invite" && canUsePrivate(ageBandRef.current)) {
           setInviteFrom({ fromId: ev.data.fromId, fromCode: ev.data.fromCode });
@@ -371,7 +386,13 @@ export default function UnknownBuddiesApp() {
       firstSyncRef.current = false;
       if (d.session) {
         setSession(d.session);
-        if (d.session.ended) setScreen((prev) => (prev === "chat" ? "ended" : prev));
+        if (d.session.ended) {
+          if (d.session.endReason === "time_expired") setMessages([]);
+          setScreen((prev) => (prev === "chat" ? "ended" : prev));
+        }
+      } else if (sid) {
+        // Session record fully purged server-side: close locally too.
+        setScreen((prev) => (prev === "chat" ? "ended" : prev));
       }
       if (Array.isArray(d.messages) && d.messages.length) {
         setMessages(d.messages);
@@ -702,8 +723,27 @@ export default function UnknownBuddiesApp() {
 
   const unlockMs = (session?.friendUnlockSeconds || 120) * 1000;
   const activeMs = session ? session.activeMs + (screen === "chat" && !session.ended ? 1000 : 0) : 0;
-  void nowTick;
+  // Friend's Discussion countdown ticks locally every second (nowTick);
+  // the server expiresAt is the truth and sync confirms the close.
+  const discussionRemainingMs = session?.friendChat
+    ? (session.expiresAt ? Math.max(0, session.expiresAt - nowTick) : session.remainingMs ?? null)
+    : null;
+  const discussionWarning = discussionRemainingMs !== null && !session?.ended &&
+    discussionRemainingMs > 0 && discussionRemainingMs <= 5 * 60_000;
   const unlocked = activeMs >= unlockMs;
+  // At zero the discussion closes itself on this side too, without waiting
+  // for the next poll; sync then confirms the server-side purge.
+  useEffect(() => {
+    if (screen === "chat" && session?.friendChat && !session.ended &&
+        discussionRemainingMs !== null && discussionRemainingMs <= 0) {
+      /* eslint-disable react-hooks/set-state-in-effect -- timer-driven close */
+      setMessages([]);
+      setSession((prev) => prev ? { ...prev, ended: true, endReason: "time_expired" } : prev);
+      setScreen("ended");
+      /* eslint-enable react-hooks/set-state-in-effect */
+      sync();
+    }
+  }, [screen, session, discussionRemainingMs, sync]);
   const inChatFlow = screen === "matching" || screen === "chat" || screen === "ended";
   const openerList = ICEBREAKERS[session?.mode || mode] || ICEBREAKERS["help-exchange"];
   const opener = openerList[openerIdx % openerList.length];
@@ -783,7 +823,7 @@ export default function UnknownBuddiesApp() {
               <div className="ad-plate">🍔</div>
               <span className="ad-orbit o1">🍟</span><span className="ad-orbit o2">🥤</span><span className="ad-orbit o3">🍕</span>
             </div>
-            <div className="ad-chips"><span>🍛 Biryani</span><span>🍔 Burgers</span><span>⚡ Fast delivery</span></div>
+            <div className="ad-chips"><span>🍛 Rice bowls</span><span>🍔 Burgers</span><span>⚡ Fast delivery</span></div>
             <div className="ad-cta">Order tasty →</div>
             <div className="ad-foot">SnackDash · Sample creative</div>
           </div>
@@ -1060,10 +1100,12 @@ export default function UnknownBuddiesApp() {
                 <div className="chat-avatar">😄</div>
                 <div className="chat-who">
                   <div className="chat-name">Buddy {session.peerCode}
-                    <span className="topic-tag">{modeById(session.mode)?.emoji} {session.topic}</span>
+                    <span className="topic-tag">{session.friendChat
+                      ? `🤝 ${t.friendDiscussion}`
+                      : `${modeById(session.mode)?.emoji} ${session.topic}`}</span>
                   </div>
                   <div className="chat-status"><span className="live-dot-sm" />
-                    {modeById(session.mode)?.[uiLang]} · {session.peerTyping ? t.typing : (uiLang === "bn" ? "অনলাইনে" : "online")}
+                    {session.friendChat ? t.friendDiscussion : modeById(session.mode)?.[uiLang]} · {session.peerTyping ? t.typing : (uiLang === "bn" ? "অনলাইনে" : "online")}
                   </div>
                 </div>
                 <div className="chat-header-actions">
@@ -1080,7 +1122,13 @@ export default function UnknownBuddiesApp() {
 
               <div className="chat-chrome">
               <div className="slim-strip">
-                <span className="status-chip session-chip">⏱ {fmtMs(activeMs)} · {modeById(session.mode)?.[uiLang]}</span>
+                {session.friendChat && discussionRemainingMs !== null ? (
+                  <span className={`status-chip session-chip ${discussionWarning ? "discussion-warning-chip" : ""}`}>
+                    ⏳ {fmtMs(discussionRemainingMs)} {t.discussionLeft} · {t.friendDiscussion}
+                  </span>
+                ) : (
+                  <span className="status-chip session-chip">⏱ {fmtMs(activeMs)} · {modeById(session.mode)?.[uiLang]}</span>
+                )}
                 {canUsePrivate(ageBand) && (
                 <span className={`status-chip friend-chip ${unlocked ? "unlocked" : ""}`}>
                   {session.friendState === "friends" ? `🤝 ${t.friendAdded}`
@@ -1092,6 +1140,9 @@ export default function UnknownBuddiesApp() {
               </div>
               <div className="friend-track"><div style={{ width: `${Math.min(100, (activeMs / unlockMs) * 100)}%` }} /></div>
               </div>
+              {discussionWarning && (
+                <p className="discussion-warning" role="alert">⚠️ {t.discussionWarning}</p>
+              )}
               {openerOpen && (
                 <div className="opener-panel">
                   <p>{opener}</p>
@@ -1309,9 +1360,21 @@ export default function UnknownBuddiesApp() {
             <section className="screen">
               <div className="ended">
                 <div className="big-orb">🫧</div>
-                <h2>{t.ended}</h2>
-                <p>{uiLang === "bn" ? "চ্যাটটি মুছে গেছে। আরেকজন বন্ধুর সাথে নতুন করে শুরু করুন।" : "That chat is gone, as it should be. Start fresh with another buddy."}</p>
-                <button className="start-btn" onClick={() => startRequest()}>{t.again} →</button>
+                {session?.endReason === "time_expired" ? (
+                  <>
+                    <h2>{t.discussionEndedTitle}</h2>
+                    <p>{t.discussionEndedBody}</p>
+                    <button className="start-btn" onClick={() => { setModal("friends"); loadFriends(); }}>
+                      🤝 {t.inviteAgain}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <h2>{t.ended}</h2>
+                    <p>{uiLang === "bn" ? "চ্যাটটি মুছে গেছে। আরেকজন বন্ধুর সাথে নতুন করে শুরু করুন।" : "That chat is gone, as it should be. Start fresh with another buddy."}</p>
+                    <button className="start-btn" onClick={() => startRequest()}>{t.again} →</button>
+                  </>
+                )}
                 <button className="cancel-btn" onClick={() => setScreen("home")}>{t.home}</button>
               </div>
             </section>
@@ -1549,7 +1612,7 @@ export default function UnknownBuddiesApp() {
                       const d = await api("/api/friends/invite", {
                         method: "POST", body: JSON.stringify({ friendId: f.friendId }),
                       }).catch(() => ({ online: false }));
-                      setStatus(d.online ? "🔔 Invite sent" : "Buddy is offline right now.");
+                      setStatus(d.online ? t.inviteSent : t.buddyOffline);
                     }}>{t.invite}</button>
                     <button className="ghost-btn" onClick={async () => {
                       const nickname = window.prompt(t.nickname, f.nickname || "");

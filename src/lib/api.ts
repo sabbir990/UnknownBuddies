@@ -1,5 +1,6 @@
 import {
-  FRIEND_UNLOCK_SECONDS, MAX_MESSAGE_LENGTH, canUsePrivate, complementaryRole,
+  FRIEND_DISCUSSION_MS, FRIEND_DISCUSSION_TOPIC, FRIEND_UNLOCK_SECONDS,
+  MAX_MESSAGE_LENGTH, canUsePrivate, complementaryRole,
   isAgeBand, isModeId, isPrivateMode, modeById, normalizeTopic, scopesCompatible,
   type AgeBand, type LangPref, type Scope,
 } from "@shared/constants";
@@ -15,7 +16,9 @@ import { evaluateClaim, findMatch, type MatchCandidate } from "./matching";
 import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
 import { isSingleEmoji, toggleReaction } from "./reactions";
 import {
-  MAX_MESSAGES_PER_SESSION, REQUEST_TTL_MS, pushEvent, rateLimit, refreshPresenceActivity,
+  MAX_MESSAGES_PER_SESSION, REQUEST_TTL_MS, discussionRemainingMs,
+  expireFriendDiscussions, isDiscussionWarning, pushEvent, rateLimit,
+  refreshPresenceActivity,
   type AppState, type Msg, type RequestRec, type SessionRec,
 } from "./state";
 import { getStore, mutate, readState } from "./store";
@@ -49,6 +52,12 @@ function sessionView(sess: SessionRec, me: string) {
     createdAt: sess.createdAt,
     ended: Boolean(sess.endedAt),
     endedByMe: sess.endedBy === me,
+    endReason: sess.endReason ?? null,
+    // Friend's Discussion: fixed 30-minute lifetime, 5-minute warning.
+    friendChat: Boolean(sess.friendChat),
+    expiresAt: sess.expiresAt ?? null,
+    remainingMs: discussionRemainingMs(sess, now),
+    warning: isDiscussionWarning(sess, now),
     activeMs: sessionActiveMs(sess, now),
     friendUnlockSeconds: FRIEND_UNLOCK_SECONDS,
     friendState:
@@ -72,6 +81,8 @@ function createSession(
   const sess: SessionRec = {
     id: newId("sess_"), a: x.id, b: y.id, aCode: x.code, bCode: y.code,
     mode, topic, lang, scope, createdAt: now,
+    friendChat: friendChat || undefined,
+    expiresAt: friendChat ? now + FRIEND_DISCUSSION_MS : undefined,
     friendState: friendChat ? "friends" : "none",
     activeBaseMs: friendChat ? FRIEND_UNLOCK_SECONDS * 1000 : 0,
     activeSince: now, lastActivity: now,
@@ -82,6 +93,7 @@ function createSession(
   for (const [user, peer] of [[x, y], [y, x]] as const) {
     pushEvent(state, user.id, "matched", {
       sessionId: sess.id, mode, topic, peerCode: peer.code, peerId: peer.id,
+      friendChat: Boolean(sess.friendChat), expiresAt: sess.expiresAt ?? null,
     }, notify);
   }
   return sess;
@@ -92,6 +104,7 @@ function endSession(state: AppState, notify: Set<string>, sess: SessionRec, by: 
   sess.activeBaseMs = sessionActiveMs(sess);
   sess.endedAt = Date.now();
   sess.endedBy = by;
+  sess.endReason = "ended";
   const peer = sess.a === by ? sess.b : sess.a;
   pushEvent(state, peer, "chat_ended", { sessionId: sess.id }, notify);
 }
@@ -139,6 +152,27 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
   const url = new URL(req.url);
   const sessionId = url.searchParams.get("sessionId") || "";
   const sinceMsg = Number(url.searchParams.get("sinceMsg") || 0);
+  // Persist Friend's Discussion expiry (close + purge messages) the first
+  // time any poll observes it, and tell both buddies so both chats close
+  // within one poll. Raw load first: readState prunes only its copy.
+  const raw = await getStore().load();
+  const now = Date.now();
+  const due = Object.values(raw.sessions).some(
+    (sess) => sess.friendChat && sess.expiresAt && !sess.endedAt && now >= sess.expiresAt,
+  );
+  if (due) {
+    const notify = new Set<string>();
+    await mutate((s) => {
+      for (const sess of expireFriendDiscussions(s)) {
+        for (const uid of [sess.a, sess.b]) {
+          pushEvent(s, uid, "chat_ended", {
+            sessionId: sess.id, endReason: "time_expired", topic: sess.topic,
+          }, notify);
+        }
+      }
+    });
+    await notifyUsers(notify);
+  }
   const state = await readState();
   const board = boardCounts(state, me.id);
   const blocked = await getDb().blockedPairIds(me.id);
@@ -410,7 +444,11 @@ async function handleMessage(req: Request, me: AuthedUser, sessionId: string): P
   const { result } = await mutate((s) => {
     const sess = s.sessions[sessionId];
     if (!sess || (sess.a !== me.id && sess.b !== me.id)) return { error: "not_found" as const };
-    if (sess.endedAt) return { error: "ended" as const };
+    // mutate() pruned first, so a Friend's Discussion past its 30 minutes
+    // is already closed and purged here — activity never extends it.
+    if (sess.endedAt) {
+      return { error: sess.endReason === "time_expired" ? "expired" as const : "ended" as const };
+    }
     if (!rateLimit(s, `msg:${me.id}`, 90)) return { error: "rate" as const };
     touchSession(sess);
     const msg: Msg = {
@@ -427,7 +465,10 @@ async function handleMessage(req: Request, me: AuthedUser, sessionId: string): P
   await notifyUsers(notify);
   if ("error" in result) {
     return error(
-      result.error === "rate" ? "Slow down a little." : "Chat is not active.",
+      result.error === "rate" ? "Slow down a little."
+        : result.error === "expired"
+          ? "This Friend's Discussion has ended. Invite your friend again to open a new conversation."
+          : "Chat is not active.",
       result.error === "rate" ? 429 : 409,
     );
   }
@@ -446,6 +487,9 @@ async function handleSessionAction(
     if (!sess || (sess.a !== me.id && sess.b !== me.id)) return { error: "not_found" as const };
     const peer = sess.a === me.id ? sess.b : sess.a;
     const now = Date.now();
+    if (sess.endedAt && action !== "end") {
+      return { error: sess.endReason === "time_expired" ? "expired" as const : "ended" as const };
+    }
     switch (action) {
       case "typing": {
         if (sess.a === me.id) sess.aTypingUntil = now + 4000; else sess.bTypingUntil = now + 4000;
@@ -513,7 +557,9 @@ async function handleSessionAction(
   await notifyUsers(notify);
   if ("error" in result) {
     return error(
-      result.error === "locked"
+      result.error === "expired"
+        ? "This Friend's Discussion has ended. Invite your friend again to open a new conversation."
+        : result.error === "locked"
         ? `Friend unlock opens after ${FRIEND_UNLOCK_SECONDS / 60}:00 of active chat.`
         : result.error === "emoji"
           ? "Pick one emoji to react with."
@@ -676,7 +722,9 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     const notify = new Set<string>();
     const { result } = await mutate((s) => {
       if (!s.presence[friendId]) return { online: false as const };
-      pushEvent(s, friendId, "friend_invite", { fromId: me.id, fromCode: me.code }, notify);
+      pushEvent(s, friendId, "friend_invite", {
+        fromId: me.id, fromCode: me.code, topic: FRIEND_DISCUSSION_TOPIC,
+      }, notify);
       return { online: true as const };
     });
     await notifyUsers(notify);
@@ -693,11 +741,14 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
       const sess = createSession(
         s, notify,
         { id: fromId, code: from?.code || "buddy" }, { id: me.id, code: me.code },
-        "help-exchange", "Friend adda", "both", "worldwide", true,
+        "help-exchange", FRIEND_DISCUSSION_TOPIC, "both", "worldwide", true,
       );
       refreshPresenceActivity(s, me.id);
       refreshPresenceActivity(s, fromId);
-      return { sessionId: sess.id };
+      return {
+        sessionId: sess.id, topic: sess.topic, friendChat: true,
+        expiresAt: sess.expiresAt, remainingMs: discussionRemainingMs(sess),
+      };
     });
     await notifyUsers(notify);
     return json(result);

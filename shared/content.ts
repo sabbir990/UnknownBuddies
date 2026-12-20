@@ -1,4 +1,4 @@
-// Static content: icebreakers, emoji tray, stickers, Bangla movie/natok GIF clips.
+// Static content: icebreakers, emoji tray, stickers, Bangla movie/drama GIF clips.
 
 export const ICEBREAKERS: Record<string, string[]> = {
   "help-exchange": ["Hi! What exactly are you stuck on?", "Tell me the problem in one line — let's solve it.", "What have you tried so far?"],
@@ -24,18 +24,18 @@ export const EMOJIS = [
 
 export interface StickerCard { id: string; emoji: string; label: string; anim: string }
 export const STICKERS: StickerCard[] = [
-  { id: "adda", emoji: "🍵", label: "Adda time", anim: "anim-float" },
+  { id: "tea-time", emoji: "🍵", label: "Tea time", anim: "anim-float" },
   { id: "cricket", emoji: "🏏", label: "Match day", anim: "anim-shake" },
   { id: "study", emoji: "📚", label: "Study mode", anim: "anim-pulse" },
   { id: "music", emoji: "🎧", label: "Music on", anim: "anim-bounce" },
   { id: "rain", emoji: "🌧️", label: "Rainy day", anim: "anim-float" },
   { id: "buddy", emoji: "🤝", label: "Buddy", anim: "anim-pulse" },
-  { id: "biryani", emoji: "🍛", label: "Biryani!", anim: "anim-bounce" },
-  { id: "jam", emoji: "🚗", label: "Dhaka jam", anim: "anim-shake" },
+  { id: "food-feast", emoji: "🍛", label: "Food feast!", anim: "anim-bounce" },
+  { id: "jam", emoji: "🚗", label: "Traffic jam", anim: "anim-shake" },
 ];
 
 /**
- * Real Bangla movie/natok reaction GIF clips, served by Tenor's media CDN
+ * Real Bangla movie/drama reaction GIF clips, served by Tenor's media CDN
  * (GifGari uploads). Each URL was verified to return image/gif with a
  * cross-origin referer on 2026-12-18. For a public launch, move to the
  * official Tenor/GIPHY API so clips are licensed and searchable at scale.

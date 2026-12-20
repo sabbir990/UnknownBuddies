@@ -1,4 +1,6 @@
-import type { LangPref, Scope } from "@shared/constants";
+import {
+  FRIEND_DISCUSSION_WARNING_MS, type LangPref, type Scope,
+} from "@shared/constants";
 
 /** Ephemeral realtime state (presence, queue, sessions, inbox).
  *  Stored as one versioned JSON document behind a CAS store abstraction:
@@ -57,6 +59,12 @@ export interface SessionRec {
   createdAt: number;
   endedAt?: number;
   endedBy?: string;
+  /** Friend-invite chat ("Friend's Discussion"): fixed 30-minute lifetime.
+   *  Normal matched sessions leave these unset and are unchanged. */
+  friendChat?: boolean;
+  /** Server-side close time for a Friend's Discussion; never extended. */
+  expiresAt?: number;
+  endReason?: "time_expired" | "ended";
   friendState: FriendState;
   /** Active-chat clock for the 2:00 friend unlock; pauses on long silence. */
   activeBaseMs: number;
@@ -121,8 +129,41 @@ export function refreshPresenceActivity(s: AppState, userId: string): void {
   p.activity = matchable ? "matchable" : "idle";
 }
 
+/** Milliseconds left in a Friend's Discussion (null for normal sessions). */
+export function discussionRemainingMs(sess: SessionRec, now = Date.now()): number | null {
+  if (!sess.friendChat || !sess.expiresAt) return null;
+  return Math.max(0, sess.expiresAt - now);
+}
+
+/** True during the final 5 minutes of a Friend's Discussion. */
+export function isDiscussionWarning(sess: SessionRec, now = Date.now()): boolean {
+  const remaining = discussionRemainingMs(sess, now);
+  return remaining !== null && !sess.endedAt && remaining > 0 &&
+    remaining <= FRIEND_DISCUSSION_WARNING_MS;
+}
+
+/** Close every Friend's Discussion whose 30 minutes are done: mark ended
+ *  (tombstone kept so both clients learn via sync) and purge its messages
+ *  so the free store stays light. Returns the sessions just expired.
+ *  A report filed earlier keeps only its moderation snapshot in the DB. */
+export function expireFriendDiscussions(s: AppState, now = Date.now()): SessionRec[] {
+  const expired: SessionRec[] = [];
+  for (const sess of Object.values(s.sessions)) {
+    if (!sess.friendChat || !sess.expiresAt || sess.endedAt) continue;
+    if (now < sess.expiresAt) continue;
+    sess.endedAt = sess.expiresAt;
+    sess.endReason = "time_expired";
+    delete s.messages[sess.id];
+    refreshPresenceActivity(s, sess.a);
+    refreshPresenceActivity(s, sess.b);
+    expired.push(sess);
+  }
+  return expired;
+}
+
 /** Drop expired records so the state document stays small. */
 export function pruneState(s: AppState, now = Date.now()): void {
+  expireFriendDiscussions(s, now);
   for (const [id, p] of Object.entries(s.presence)) {
     if (now - p.lastSeen > PRESENCE_TTL_MS) delete s.presence[id];
   }

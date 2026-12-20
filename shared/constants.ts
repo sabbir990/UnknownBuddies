@@ -6,6 +6,14 @@ export type UiLang = "en" | "bn";
 
 export const FRIEND_UNLOCK_SECONDS = 120;
 
+/** Friend's Discussion (friend-invite chat): fixed 30-minute lifetime from
+ *  the moment the invite is accepted. Activity never extends it; at zero
+ *  the chat closes for both buddies and its messages are purged, keeping
+ *  the free database/Redis light. Warning shows in the final 5 minutes. */
+export const FRIEND_DISCUSSION_TOPIC = "Friend's Discussion";
+export const FRIEND_DISCUSSION_MS = 30 * 60_000;
+export const FRIEND_DISCUSSION_WARNING_MS = 5 * 60_000;
+
 /** Age rule (settled 2026-12-20): minimum 14+. Public surfaces (Live Board
  *  browsing, Kindness Wall posts/replies) are open to 14–17. Private 1-to-1
  *  modes, friend add/invites, skill listing/availability, incoming claim

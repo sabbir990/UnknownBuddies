@@ -11,9 +11,13 @@ Seven modes: 🆘 Help Exchange and 📚 Study Together (Launch),
 🧭 Newcomer Buddy, 📍 Ask a Local and 💛 Kindness Wall (Later).
 Plus a live skills board with helper notifications and first-to-enter
 claim, My Skills with an Available toggle, friend unlock after 2:00 of
-active chat, emoji/GIF/sticker tray with real Bangla movie/natok reaction
+active chat, emoji/GIF/sticker tray with real Bangla movie/drama reaction
 clips, a Google Meet button in chat, EN/BN toggle, themes, reduced motion,
-report/block, and a Kindness Wall with supportive replies.
+report/block, and a Kindness Wall with supportive replies. Inviting a
+friend opens a **Friend's Discussion** with a fixed 30-minute lifetime
+(warning at 5 minutes left); when time ends the chat closes for both
+buddies and its messages are purged, keeping the free store light —
+invite again to open a new conversation.
 
 ## Architecture (Vercel-friendly)
 

@@ -19,7 +19,7 @@ export function hashToken(token: string): string {
 }
 
 const CODE_WORDS = [
-  "river", "tea", "moon", "adda", "rain", "kite", "boat", "star",
+  "river", "tea", "moon", "meadow", "rain", "kite", "boat", "star",
   "mango", "cloud", "lamp", "song", "hill", "wave", "leaf", "dawn",
 ];
 export function newBuddyCode(): string {
