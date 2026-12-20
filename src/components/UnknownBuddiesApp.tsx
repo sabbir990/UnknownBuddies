@@ -58,7 +58,7 @@ interface WallPost {
 
 const STR = {
   en: {
-    online: "buddies online", tagline: "Buddies helping buddies — anonymously.",
+    online: "other buddies online", listed: "You're listed ✓", tagline: "Buddies helping buddies — anonymously.",
     asHelper: "As a Helper", asSeeker: "As a Seeker",
     liveBoard: "Live Board", mySkills: "My Skills", mode: "Mode", myFriends: "My Friends",
     findBuddy: "Find my buddy", searching: "Looking for your buddy…", cancel: "Cancel",
@@ -78,7 +78,7 @@ const STR = {
     publicBadge: "14+ · public",
     bdOnly: "🇧🇩 Bangladesh only", worldwide: "🌍 Worldwide",
     available: "Available to help", send: "Send", close: "Close",
-    waiting: "waiting", helpersOnline: "helpers online",
+    waiting: "waiting", helpersOnline: "other helpers online",
     illHelp: "I'll help 🙋", dismiss: "Not now",
     thankYouTitle: "Someone is already helping them 💛",
     thankYouBody: "Thank you for your interest, buddy! Your kindness was noticed.",
@@ -119,7 +119,7 @@ const STR = {
     offlineWord: "offline", endDiscussion: "End discussion",
     searchSkills: "Search skills…", searchGifs: "Search GIFs…",
     done: "Done", findingNow: "buddies finding now",
-    lookingFor: "Looking for", matchingOnline: "matching buddies online",
+    lookingFor: "Looking for", matchingOnline: "other matching buddies online",
     notifiedBuddies: "Notified", noMatchingYet: "No matching buddy online right now. Your request stays open — when a matching buddy comes online, they'll be notified.",
     waitingClaim: "Waiting for one of them to join…",
     friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. A Friend's Discussion stays open for 30 minutes, then closes and its messages are deleted. If you clear this browser's site data, you lose access to that identity and its friends list. In incognito/private browsing, friends work during that session but are gone when the private window closes, because the anonymous identity is wiped.",
@@ -127,7 +127,7 @@ const STR = {
     reactTitle: "React with any emoji", searchEmoji: "Search emoji…", showMore: "Show more",
   },
   bn: {
-    online: "জন বন্ধু অনলাইনে", tagline: "বন্ধুর সাহায্যে বন্ধু — অজ্ঞাতভাবে।",
+    online: "জন অন্য বন্ধু অনলাইনে", listed: "আপনি তালিকায় আছেন ✓", tagline: "বন্ধুর সাহায্যে বন্ধু — অজ্ঞাতভাবে।",
     asHelper: "সাহায্যকারী হিসেবে", asSeeker: "সাহায্যপ্রার্থী হিসেবে",
     liveBoard: "লাইভ বোর্ড", mySkills: "আমার দক্ষতা", mode: "মোড", myFriends: "আমার বন্ধু",
     findBuddy: "আমার বন্ধু খুঁজুন", searching: "আপনার বন্ধু খুঁজছি…", cancel: "বাতিল",
@@ -147,7 +147,7 @@ const STR = {
     publicBadge: "১৪+ · পাবলিক",
     bdOnly: "🇧🇩 শুধু বাংলাদেশ", worldwide: "🌍 সারা বিশ্ব",
     available: "সাহায্যের জন্য উপলব্ধ", send: "পাঠান", close: "বন্ধ করুন",
-    waiting: "অপেক্ষায়", helpersOnline: "সাহায্যকারী অনলাইনে",
+    waiting: "অপেক্ষায়", helpersOnline: "অন্য সাহায্যকারী অনলাইনে",
     illHelp: "আমি সাহায্য করব 🙋", dismiss: "এখন না",
     thankYouTitle: "কেউ ইতিমধ্যে তাকে সাহায্য করছেন 💛",
     thankYouBody: "আগ্রহের জন্য ধন্যবাদ, বন্ধু! আপনার দয়া লক্ষ্য করা হয়েছে।",
@@ -188,7 +188,7 @@ const STR = {
     offlineWord: "অফলাইনে", endDiscussion: "আলোচনা শেষ করুন",
     searchSkills: "দক্ষতা খুঁজুন…", searchGifs: "GIF খুঁজুন (mosharraf, নাটক…)",
     done: "সম্পন্ন", findingNow: "জন বন্ধু এখন খুঁজছেন",
-    lookingFor: "খুঁজছি", matchingOnline: "জন মিলে যাওয়া বন্ধু অনলাইনে",
+    lookingFor: "খুঁজছি", matchingOnline: "জন অন্য মিলে যাওয়া বন্ধু অনলাইনে",
     notifiedBuddies: "জানানো হয়েছে", noMatchingYet: "এখন মিলে যাওয়া কোনো বন্ধু অনলাইনে নেই। আপনার অনুরোধ খোলা থাকবে — মিলে যাওয়া বন্ধু অনলাইনে এলে তাকে জানানো হবে।",
     waitingClaim: "তাদের একজন যোগ দেওয়ার অপেক্ষায়…",
     friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। বন্ধুর আলোচনা ৩০ মিনিট খোলা থাকে, তারপর বন্ধ হয়ে বার্তাগুলো মুছে যায়। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন। ইনকগনিটো/প্রাইভেট ব্রাউজিংয়ে সেই সেশনে বন্ধু কাজ করবে, কিন্তু প্রাইভেট উইন্ডো বন্ধ করলেই অজ্ঞাত পরিচয় মুছে যাওয়ায় বন্ধু তালিকাও থাকবে না।",
@@ -998,7 +998,10 @@ export default function UnknownBuddiesApp() {
               </button>
               <div className="online-line" aria-live="polite">
                 <span className="online-dot" />
-                <span><b>{online === null ? "…" : online}</b> {uiLang === "en" && online === 1 ? "buddy online" : t.online}</span>
+                <span><b>{online === null ? "…" : online}</b> {uiLang === "en" && online === 1 ? "other buddy online" : t.online}</span>
+                {canUsePrivate(ageBand) && available && skills.length > 0 && (
+                  <span className="listed-chip">· {t.listed}</span>
+                )}
               </div>
             </div>
             <span className="proto-badge">14+</span>
