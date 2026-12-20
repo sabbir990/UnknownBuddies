@@ -87,10 +87,10 @@ const STR = {
     banglaGifs: "🇧🇩 বাংলা মজার GIF · Bangla movie/natok clips",
   },
   bn: {
-    online: "জন বাডি অনলাইনে", tagline: "বাডির সাহায্যে বাডি — অজ্ঞাতভাবে।",
+    online: "জন বন্ধু অনলাইনে", tagline: "বন্ধুর সাহায্যে বন্ধু — অজ্ঞাতভাবে।",
     asHelper: "সাহায্যকারী হিসেবে", asSeeker: "সাহায্যপ্রার্থী হিসেবে",
     liveBoard: "লাইভ বোর্ড", mySkills: "আমার দক্ষতা", mode: "মোড", myFriends: "আমার বন্ধু",
-    findBuddy: "আমার বাডি খুঁজুন", searching: "আপনার বাডি খুঁজছি…", cancel: "বাতিল",
+    findBuddy: "আমার বন্ধু খুঁজুন", searching: "আপনার বন্ধু খুঁজছি…", cancel: "বাতিল",
     age: "আমি মানব: ভদ্র থাকব, অজ্ঞাত থাকব, ব্যক্তিগত তথ্য দেব না।",
     ageTitle: "আপনার বয়স কত?",
     age14: "আমার বয়স ১৪–১৭", age18: "আমার বয়স ১৮+",
@@ -110,27 +110,27 @@ const STR = {
     waiting: "অপেক্ষায়", helpersOnline: "সাহায্যকারী অনলাইনে",
     illHelp: "আমি সাহায্য করব 🙋", dismiss: "এখন না",
     thankYouTitle: "কেউ ইতিমধ্যে তাকে সাহায্য করছেন 💛",
-    thankYouBody: "আগ্রহের জন্য ধন্যবাদ, বাডি! আপনার দয়া লক্ষ্য করা হয়েছে।",
+    thankYouBody: "আগ্রহের জন্য ধন্যবাদ, বন্ধু! আপনার দয়া লক্ষ্য করা হয়েছে।",
     meet: "Meet", createMeet: "＋ Meet তৈরি করে আমন্ত্রণ পাঠান",
     meetWarn: "Google Meet-এ যোগ দিলে আপনার Google নাম/ছবি দেখাতে পারে। স্বস্তি বোধ করলেই যোগ দিন।",
     pasteMeet: "meet.google.com লিংক পেস্ট করুন", sendLink: "লিংক পাঠান",
     joinMeet: "মিটিংয়ে যোগ দিন 🎥", copyLink: "লিংক কপি", copied: "কপি হয়েছে!",
-    meetInvite: "আপনার বাডি Google Meet শুরু করেছেন",
-    report: "রিপোর্ট", block: "ব্লক", end: "শেষ", next: "পরের বাডি",
-    placeholder: "বাডিকে মেসেজ করুন…", typing: "বাডি লিখছে…",
+    meetInvite: "আপনার বন্ধু Google Meet শুরু করেছেন",
+    report: "রিপোর্ট", block: "ব্লক", end: "শেষ", next: "পরের বন্ধু",
+    placeholder: "বন্ধুকে মেসেজ করুন…", typing: "বন্ধু লিখছে…",
     addFriend: "বন্ধু হিসেবে যোগ করুন", friendIn: "বন্ধু যোগ খুলবে", friendReady: "🔓 বন্ধু যোগ প্রস্তুত",
-    friendPrompt: "২ মিনিট কথা হয়েছে — বাডি হয়ে গেছেন?",
+    friendPrompt: "২ মিনিট কথা হয়েছে — বন্ধু হয়ে গেছেন?",
     waitingAccept: "তাদের গ্রহণের অপেক্ষায়…", friendAdded: "বন্ধু যোগ হয়েছে 🤝",
-    ended: "চ্যাট শেষ", again: "আরেকজন বাডি খুঁজুন", home: "হোমে ফিরুন",
+    ended: "চ্যাট শেষ", again: "আরেকজন বন্ধু খুঁজুন", home: "হোমে ফিরুন",
     opener: "ওপেনার", sampleAd: "নমুনা বিজ্ঞাপন",
-    boardHint: "একটি দক্ষতায় ট্যাপ করলে অনলাইনে থাকা মিলে যাওয়া বাডিদের কাছে অনুরোধ যাবে।",
+    boardHint: "একটি দক্ষতায় ট্যাপ করলে অনলাইনে থাকা মিলে যাওয়া বন্ধুদের কাছে অনুরোধ যাবে।",
     skillsHint: "আপনি কীতে সাহায্য করতে পারেন লিখুন। কারো দরকার হলে এখানে নোটিফিকেশন পাবেন।",
     customSkill: "নিজের দক্ষতা যোগ করুন…", add: "যোগ",
     noFriends: "এখনো বন্ধু নেই। ২ মিনিট কথা বলে পছন্দের কাউকে যোগ করুন।",
     invite: "ডাকুন", remove: "সরান", nickname: "ব্যক্তিগত ডাকনাম",
     wallTitle: "💛 দয়ার দেয়াল", wallPlaceholder: "দয়ার বার্তা লিখুন…",
     reply: "উত্তর", replyPlaceholder: "সহায়ক উত্তর…", post: "পোস্ট",
-    requestNote: "বাডির জন্য এক লাইন (ঐচ্ছিক)",
+    requestNote: "বন্ধুর জন্য এক লাইন (ঐচ্ছিক)",
     strictNote: "কঠোর ম্যাচিং: একই মোড + একই বিষয় + পরিপূরক ভূমিকা। কোনো এলোমেলো ফলব্যাক নেই।",
     launch: "লঞ্চ", nextPhase: "পরবর্তী", later: "পরে",
     needsHelp: "সাহায্য দরকার", inMode: "—",
@@ -656,7 +656,7 @@ export default function UnknownBuddiesApp() {
           </div>
           <h1>{uiLang === "bn" ? <>একটি অ্যাপ।<br />সাহায্যের<br />সাতটি <span className="grad-text">উপায়।</span></> : <>One app.<br />Seven ways<br />to <span className="grad-text">help.</span></>}</h1>
           <p className="lede">{uiLang === "bn"
-            ? "অজ্ঞাতভাবে একজন বাডির সাথে মিলুন — সাহায্য, পড়াশোনা, দক্ষতা বিনিময়, মক ইন্টারভিউ আরো অনেক কিছু। সাইনআপ নেই, চ্যাট অস্থায়ী।"
+            ? "অজ্ঞাতভাবে একজন বন্ধুর সাথে মিলুন — সাহায্য, পড়াশোনা, দক্ষতা বিনিময়, মক ইন্টারভিউ আরো অনেক কিছু। সাইনআপ নেই, চ্যাট অস্থায়ী।"
             : "Get matched anonymously with one buddy at a time — for help, study focus, skill swaps, mock interviews and more. No signup, chats are temporary."}</p>
           <div className="tour-card">
             <h2>{uiLang === "bn" ? "কীভাবে কাজ করে" : "How it works"}</h2>
@@ -707,7 +707,7 @@ export default function UnknownBuddiesApp() {
             <section className="screen">
               <div className="home-scroll">
               <div className="dash-hero">
-                <h2>{uiLang === "bn" ? <>বাডিরা,<br /><span className="grad-text">বাডিদের সাহায্যে।</span></> : <>Buddies,<br />helping <span className="grad-text">buddies.</span></>}</h2>
+                <h2>{uiLang === "bn" ? <>বন্ধুরা,<br /><span className="grad-text">বন্ধুদের সাহায্যে।</span></> : <>Buddies,<br />helping <span className="grad-text">buddies.</span></>}</h2>
                 <p>{t.tagline} {t.strictNote}</p>
               </div>
 
@@ -1059,7 +1059,7 @@ export default function UnknownBuddiesApp() {
               <div className="ended">
                 <div className="big-orb">🫧</div>
                 <h2>{t.ended}</h2>
-                <p>{uiLang === "bn" ? "চ্যাটটি মুছে গেছে। আরেকজন বাডির সাথে নতুন করে শুরু করুন।" : "That chat is gone, as it should be. Start fresh with another buddy."}</p>
+                <p>{uiLang === "bn" ? "চ্যাটটি মুছে গেছে। আরেকজন বন্ধুর সাথে নতুন করে শুরু করুন।" : "That chat is gone, as it should be. Start fresh with another buddy."}</p>
                 <button className="start-btn" onClick={() => startRequest()}>{t.again} →</button>
                 <button className="cancel-btn" onClick={() => setScreen("home")}>{t.home}</button>
               </div>

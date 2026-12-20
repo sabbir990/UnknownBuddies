@@ -71,7 +71,7 @@ export const MODES: ModeDef[] = [
     ],
     topics: ["Programming", "Math", "English", "Career advice", "Study tips", "Tech support", "Design", "Business"],
     taglineEn: "Ask for help, or offer yours — one buddy at a time.",
-    taglineBn: "সাহায্য চান, অথবা সাহায্য করুন — একবারে একজন বাডির সাথে।",
+    taglineBn: "সাহায্য চান, অথবা সাহায্য করুন — একবারে একজন বন্ধুর সাথে।",
   },
   {
     id: "study-together", emoji: "📚", en: "Study Together", bn: "একসাথে পড়াশোনা", phase: "launch",
@@ -101,7 +101,7 @@ export const MODES: ModeDef[] = [
     ],
     topics: ["Software job", "Bank job", "BCS viva", "University admission", "English interview", "Sales", "Freelancing", "General HR"],
     taglineEn: "Practice with a buddy before the real panel.",
-    taglineBn: "আসল প্যানেলের আগে একজন বাডির সাথে অনুশীলন করুন।",
+    taglineBn: "আসল প্যানেলের আগে একজন বন্ধুর সাথে অনুশীলন করুন।",
   },
   {
     id: "newcomer-buddy", emoji: "🧭", en: "Newcomer Buddy", bn: "নতুনদের বন্ধু", phase: "later",
