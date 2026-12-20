@@ -42,3 +42,22 @@ describe("Live Board skill counts (3 Programming helpers)", () => {
     expect(boardCounts(s, "u_viewer").skills).toHaveLength(0);
   });
 });
+
+describe("friend + non-friend helpers all show on Live Board", () => {
+  it("friend available + 2 non-friends listed (one Available off) = all visible", () => {
+    const s = emptyState();
+    helper(s, "u_friend", "Programming");
+    helper(s, "u_a", "Programming");
+    // Non-friend who listed the skill but never turned Available on:
+    // previously vanished entirely, leaving only the friend showing.
+    s.presence["u_b"] = {
+      id: "u_b", code: "u_b-code", country: null, skills: ["Programming"],
+      available: false, lastSeen: Date.now(),
+    };
+    const viewer = boardCounts(s, "u_viewer", new Set(["u_friend"]));
+    expect(viewer.skills).toHaveLength(1);
+    expect(viewer.skills[0].online).toBe(2);
+    expect(viewer.skills[0].listed).toBe(1);
+    expect(viewer.skills[0].friends).toEqual([{ friendId: "u_friend", code: "u_friend-code" }]);
+  });
+});

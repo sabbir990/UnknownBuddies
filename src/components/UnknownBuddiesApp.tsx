@@ -21,7 +21,7 @@ type Tray = "emoji" | "gif" | "sticker" | null;
 
 interface Identity { id: string; token: string; code: string; ageBand?: AgeBand }
 interface BoardSkill {
-  skill: string; online: number; waiting: number; modes: string[];
+  skill: string; online: number; waiting: number; listed?: number; modes: string[];
   /** Listed buddies who are already my friends: direct Invite, no
    *  friend-request option (we are already friends). */
   friends?: { friendId: string; code: string }[];
@@ -96,7 +96,7 @@ const STR = {
     ended: "Chat ended", again: "Find another buddy", home: "Back home",
     opener: "Opener", sampleAd: "Sample ad",
     boardHint: "Tap a skill to send a request to matching buddies online now.",
-    awaiting: "awaiting",
+    awaiting: "awaiting", listedNotAvail: "listed, Available off",
     boardCountHint: "Counts are other buddies — you are never counted. Windows in the same Chrome profile share one identity, so they count as one buddy; use incognito or a different browser for a separate buddy.",
     skillsHint: "List what you can help with. When someone needs it, you'll get a notification here.",
     customSkill: "Add your own skill…", add: "Add",
@@ -170,7 +170,7 @@ const STR = {
     ended: "চ্যাট শেষ", again: "আরেকজন বন্ধু খুঁজুন", home: "হোমে ফিরুন",
     opener: "ওপেনার", sampleAd: "নমুনা বিজ্ঞাপন",
     boardHint: "একটি দক্ষতায় ট্যাপ করলে অনলাইনে থাকা মিলে যাওয়া বন্ধুদের কাছে অনুরোধ যাবে।",
-    awaiting: "জন অপেক্ষমাণ",
+    awaiting: "জন অপেক্ষমাণ", listedNotAvail: "জন তালিকাভুক্ত, উপলব্ধ বন্ধ",
     boardCountHint: "সংখ্যাগুলো অন্য বন্ধুদের — আপনি কখনো গণনায় আসেন না। একই Chrome প্রোফাইলের উইন্ডোগুলো একই পরিচয় ভাগ করে, তাই সেগুলো একজন বন্ধু হিসেবেই গণনা হয়; আলাদা বন্ধুর জন্য ইনকগনিটো বা অন্য ব্রাউজার ব্যবহার করুন।",
     skillsHint: "আপনি কীতে সাহায্য করতে পারেন লিখুন। কারো দরকার হলে এখানে নোটিফিকেশন পাবেন।",
     customSkill: "নিজের দক্ষতা যোগ করুন…", add: "যোগ",
@@ -605,11 +605,25 @@ export default function UnknownBuddiesApp() {
     try {
       await ensureIdentity();
       const adult = canUsePrivate(ageBandRef.current || identityRef.current?.ageBand);
+      // Heartbeat with no explicit change: adopt the latest listing saved
+      // by ANY tab in this profile instead of overwriting it with this
+      // tab's possibly stale in-memory skills/available.
+      let effSkills = nextSkills ?? skills;
+      let effAvailable = nextAvailable ?? available;
+      if (nextSkills === undefined) {
+        try {
+          const saved = localStorage.getItem("ub_skills");
+          if (saved) effSkills = JSON.parse(saved) as string[];
+          effAvailable = localStorage.getItem("ub_available") === "1";
+          if (JSON.stringify(effSkills) !== JSON.stringify(skills)) setSkills(effSkills);
+          if (effAvailable !== available) setAvailable(effAvailable);
+        } catch { /* storage unavailable */ }
+      }
       const d = await api("/api/presence", {
         method: "POST",
         body: JSON.stringify({
-          skills: adult ? (nextSkills ?? skills) : [],
-          available: adult && (nextAvailable ?? available),
+          skills: adult ? effSkills : [],
+          available: adult && effAvailable,
           tabId: tabIdRef.current,
         }),
       });
@@ -1747,7 +1761,7 @@ export default function UnknownBuddiesApp() {
                         }}>
                         <span className="b-icon">💡</span>
                         <span><span className="b-name">{b.skill}</span>
-                        <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.awaiting}</span></span></span>
+                        <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.awaiting}</span>{(b.listed || 0) > 0 && <> · <span className="wait">⚪ {b.listed} {t.listedNotAvail}</span></>}</span></span>
                         <span className="board-verb">{t.privateBadge}</span>
                       </button>
                       {(b.friends || []).map((bf) => (
@@ -1798,12 +1812,13 @@ export default function UnknownBuddiesApp() {
                   {PRESET_SKILLS.map((sk) => (
                     <button key={sk}
                       className={`chip ${skills.some((s) => normalizeTopic(s) === normalizeTopic(sk)) ? "selected" : ""}`}
-                      onClick={() => saveSkills(
-                        skills.some((s) => normalizeTopic(s) === normalizeTopic(sk))
-                          ? skills.filter((s) => normalizeTopic(s) !== normalizeTopic(sk))
-                          : [...skills, sk],
-                        available,
-                      )}>
+                      onClick={() => {
+                        const has = skills.some((s) => normalizeTopic(s) === normalizeTopic(sk));
+                        saveSkills(
+                          has ? skills.filter((s) => normalizeTopic(s) !== normalizeTopic(sk)) : [...skills, sk],
+                          has ? available : true,
+                        );
+                      }}>
                       {sk}
                     </button>
                   ))}
@@ -1811,7 +1826,7 @@ export default function UnknownBuddiesApp() {
                 <form className="row" onSubmit={(e) => {
                   e.preventDefault();
                   const v = customSkill.trim();
-                  if (v) saveSkills([...skills, v], available);
+                  if (v) saveSkills([...skills, v], true);
                   setCustomSkill("");
                 }}>
                   <input value={customSkill} onChange={(e) => setCustomSkill(e.target.value)}

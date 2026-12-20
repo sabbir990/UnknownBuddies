@@ -25,7 +25,7 @@ describe("self-exclusion on board / online / queue", () => {
     expect(mine.skills).toEqual([]);
     const others = boardCounts(s, "u_b");
     expect(others.online).toBe(1);
-    expect(others.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, modes: [], friends: [] }]);
+    expect(others.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, listed: 0, modes: [], friends: [] }]);
     expect(boardCounts(s).online).toBe(1); // anonymous public total
   });
   it("own open request is excluded from waiting and queue badges", () => {
@@ -110,12 +110,16 @@ describe("ghost online count: idle presence is not matchable online", () => {
     expect(Boolean(s.presence["u_a"])).toBe(true);
     expect(isCountedOnline(s, s.presence["u_a"])).toBe(false);
   });
-  it("idle browser with listed-but-unavailable skills is not counted", () => {
+  it("listed-but-unavailable skill stays visible as listed, not online", () => {
     const s = emptyState();
     s.presence["u_a"] = { id: "u_a", code: "tea-111", country: "BD", skills: ["Programming"], available: false, lastSeen: Date.now() };
     refreshPresenceActivity(s, "u_a");
-    expect(boardCounts(s, "u_b").online).toBe(0);
-    expect(boardCounts(s, "u_b").skills).toEqual([]);
+    const board = boardCounts(s, "u_b");
+    expect(board.online).toBe(0);
+    // Never silently hidden: seekers see the skill exists, Available off.
+    expect(board.skills).toEqual([
+      { skill: "Programming", online: 0, waiting: 0, listed: 1, modes: [], friends: [] },
+    ]);
   });
   it("genuinely Available helper stays counted after cancelling a search", () => {
     const s = seekerState("cancelled");
@@ -125,7 +129,7 @@ describe("ghost online count: idle presence is not matchable online", () => {
     expect(s.presence["u_a"].activity).toBe("matchable");
     const forB = boardCounts(s, "u_b");
     expect(forB.online).toBe(1);
-    expect(forB.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, modes: [], friends: [] }]);
+    expect(forB.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, listed: 0, modes: [], friends: [] }]);
     expect(forB.queueCounts).toEqual({});
   });
   it("active session buddies count; ended session idle buddies do not", () => {

@@ -25,13 +25,13 @@ export function boardCounts(
   state: AppState, excludeId?: string | null, friendIds: Set<string> = new Set(),
 ) {
   const skills = new Map<string, {
-    skill: string; online: number; waiting: number; modes: Set<string>;
-    friends: Map<string, BoardFriend>;
+    skill: string; online: number; waiting: number; listed: number;
+    modes: Set<string>; friends: Map<string, BoardFriend>;
   }>();
   const ensure = (skill: string) => {
     const key = normalizeTopic(skill);
     if (!skills.has(key)) {
-      skills.set(key, { skill, online: 0, waiting: 0, modes: new Set(), friends: new Map() });
+      skills.set(key, { skill, online: 0, waiting: 0, listed: 0, modes: new Set(), friends: new Map() });
     }
     return skills.get(key)!;
   };
@@ -39,10 +39,13 @@ export function boardCounts(
   for (const p of Object.values(state.presence)) {
     if (p.id === excludeId) continue;
     if (isCountedOnline(state, p)) online += 1;
-    if (!p.available) continue;
     for (const skill of p.skills) {
       const row = ensure(skill);
-      row.online += 1;
+      // Listed but Available off must still be VISIBLE on the board as
+      // "listed" — silently hiding them made seekers think nobody with
+      // the skill exists (only the friend who had Available on showed).
+      if (p.available) row.online += 1;
+      else row.listed += 1;
       // Already my friend and listed here: flag them (code only, which a
       // friend already knows) so the board can offer a direct Invite
       // instead of any friend-request option.
@@ -63,9 +66,9 @@ export function boardCounts(
   return {
     online,
     skills: [...skills.values()]
-      .filter((s) => s.online + s.waiting > 0)
+      .filter((s) => s.online + s.waiting + s.listed > 0)
       .map((s) => ({
-        skill: s.skill, online: s.online, waiting: s.waiting,
+        skill: s.skill, online: s.online, waiting: s.waiting, listed: s.listed,
         modes: [...s.modes], friends: [...s.friends.values()],
       }))
       .sort((a, b) => b.online + b.waiting - (a.online + a.waiting)),
