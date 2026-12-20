@@ -190,15 +190,15 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     });
     await notifyUsers(notify);
   }
-  // One state load (not two) and the two Neon lookups in parallel:
-  // every open window polls this every ~2.5s, so each saved round
-  // trip is felt directly as button responsiveness.
+  // One state load and ONE Neon query (friends + blocked together):
+  // sync is the hottest endpoint, so each saved round trip is felt
+  // directly as button responsiveness and free-tier headroom.
+  // 14-17 have no friends/blocks/private requests: skip the query.
   const state = due ? await readState() : raw;
   if (!due) pruneState(state, now);
-  const [friends, blocked] = await Promise.all([
-    canUsePrivate(me.ageBand) ? getDb().listFriends(me.id) : Promise.resolve([]),
-    getDb().blockedPairIds(me.id),
-  ]);
+  const { friends, blocked } = canUsePrivate(me.ageBand)
+    ? await getDb().listFriendsAndBlocked(me.id)
+    : { friends: [], blocked: new Set<string>() };
   const board = boardCounts(state, me.id,
     new Set(friends.map((f) => f.friendId)));
   // 14–17 never receive private-contact alerts (claim requests, friend invites).
@@ -282,13 +282,17 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   const available = adult && body.available === true;
   const country = detectCountry(req);
   const tabId = str(body.tabId, 80) || null;
-  const blocked = await getDb().blockedPairIds(me.id);
+  // One Neon query for blocked + board friend flags (heartbeat is hot).
+  const social = adult
+    ? await getDb().listFriendsAndBlocked(me.id)
+    : { friends: [], blocked: new Set<string>() };
+  const blocked = social.blocked;
   const notify = new Set<string>();
   const now0 = Date.now();
   await mutate((s) => {
     const prev = s.presence[me.id];
     // Unchanged heartbeat within a few seconds: skip the write entirely
-    // (mutate() detects the no-op). Presence TTL is 90s, heartbeat 12s,
+    // (mutate() detects the no-op). Presence TTL is 90s, heartbeat 25s,
     // so refreshing lastSeen every beat only added write contention.
     if (prev && now0 - prev.lastSeen < 6000 && prev.available === available &&
         prev.country === country &&
@@ -327,7 +331,8 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   });
   await notifyUsers(notify);
   const state = await readState();
-  const board = boardCounts(state, me.id, await friendIdSet(me));
+  const board = boardCounts(state, me.id,
+    new Set(social.friends.map((f) => f.friendId)));
   return json({ online: board.online, helpersOnline: board.helpersOnline, waiting: board.waiting, board: board.skills, modeWaiting: board.modeWaiting, queueCounts: board.queueCounts, country, ageBand: me.ageBand });
 }
 
@@ -470,13 +475,22 @@ async function handleClaim(req: Request, me: AuthedUser, requestId: string): Pro
 }
 
 async function handleCancelRequest(me: AuthedUser, requestId: string): Promise<Response> {
+  const notify = new Set<string>();
   await mutate((s) => {
     const rec = s.requests[requestId];
-    if (rec && rec.userId === me.id && rec.status === "open") rec.status = "cancelled";
+    if (rec && rec.userId === me.id && rec.status === "open") {
+      rec.status = "cancelled";
+      // Clear the claim modal on notified helpers promptly (Pusher
+      // nudge; their pendingNotices derive from open requests).
+      for (const uid of rec.notified) {
+        if (uid !== me.id) pushEvent(s, uid, "request_cancelled", { requestId }, notify);
+      }
+    }
     // Same mutation: a pure seeker drops out of online/board/queue counts
     // immediately. A genuinely Available helper stays counted as helper.
     refreshPresenceActivity(s, me.id);
   });
+  await notifyUsers(notify);
   const board = boardCounts(await readState(), me.id, await friendIdSet(me));
   return json({
     ok: true, online: board.online, helpersOnline: board.helpersOnline, waiting: board.waiting, board: board.skills,
@@ -590,8 +604,12 @@ async function handleSessionAction(
         // nothing new change nothing and write nothing.
         const latestPeer = (s.messages[sessionId] || [])
           .reduce((max, m) => (m.from === peer && m.at > max ? m.at : max), 0);
+        const before = sess.a === me.id ? sess.seenByA : sess.seenByB;
         if (sess.a === me.id) { if (latestPeer > sess.seenByA) sess.seenByA = latestPeer; }
         else if (latestPeer > sess.seenByB) sess.seenByB = latestPeer;
+        // Nudge the peer so the seen tick lands instantly with Pusher
+        // (fallback polling is relaxed to 15s in chat when connected).
+        if (latestPeer > before) pushEvent(s, peer, "seen", { sessionId }, notify);
         return { ok: true as const };
       }
       case "reaction": {

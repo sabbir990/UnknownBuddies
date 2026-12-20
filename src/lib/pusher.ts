@@ -37,14 +37,22 @@ async function getClient(): Promise<PusherServer | null> {
   return client;
 }
 
-/** Fire-and-forget nudge; failures never break the API response. */
+/**
+ * Fire-and-forget nudge; failures never break or stall the API
+ * response. Bounded at 1.5s: with wrong/expired keys the Pusher HTTP
+ * call can otherwise hang for tens of seconds, and every caller
+ * awaits this before responding. Polling fallback covers delivery.
+ */
 export async function notifyUsers(userIds: Iterable<string>): Promise<void> {
   const ids = Array.from(new Set(userIds));
   if (!ids.length) return;
   try {
     const pusher = await getClient();
     if (!pusher) return;
-    await pusher.trigger(ids.map(userChannel), "update", { at: Date.now() });
+    await Promise.race([
+      pusher.trigger(ids.map(userChannel), "update", { at: Date.now() }),
+      new Promise((resolve) => setTimeout(resolve, 1_500)),
+    ]);
   } catch {
     // Polling fallback covers delivery.
   }

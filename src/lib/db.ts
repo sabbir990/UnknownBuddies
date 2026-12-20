@@ -31,6 +31,10 @@ export interface Db {
   addFriendship(a: string, b: string, mode: string, topic: string): Promise<void>;
   areFriends(a: string, b: string): Promise<boolean>;
   listFriends(id: string): Promise<FriendRow[]>;
+  /** Friends + blocked ids in ONE query: /api/sync polls this, so each
+   *  saved Neon round trip matters on the free tier. No caching, so
+   *  blocks/friend changes are never stale. */
+  listFriendsAndBlocked(id: string): Promise<{ friends: FriendRow[]; blocked: Set<string> }>;
   setNickname(ownerId: string, friendId: string, nickname: string): Promise<void>;
   removeFriendship(a: string, b: string): Promise<void>;
   addBlock(blockerId: string, blockedId: string): Promise<void>;
@@ -79,6 +83,12 @@ class MemoryDb implements Db {
       });
     }
     return out.sort((x, y) => y.createdAt - x.createdAt);
+  }
+  async listFriendsAndBlocked(id: string) {
+    const [friends, blocked] = await Promise.all([
+      this.listFriends(id), this.blockedPairIds(id),
+    ]);
+    return { friends, blocked };
   }
   async setNickname(ownerId: string, friendId: string, nickname: string) {
     const f = this.friendships.get(this.pairKey(ownerId, friendId));
@@ -213,6 +223,37 @@ class PostgresDb implements Db {
       metMode: String(r.met_mode), metTopic: String(r.met_topic),
       createdAt: Number(r.created_at),
     }));
+  }
+  async listFriendsAndBlocked(id: string) {
+    const sql = await this.sql();
+    const rows = await sql`
+      SELECT
+        (SELECT COALESCE(json_agg(f ORDER BY f.created_at DESC), '[]'::json) FROM (
+           SELECT CASE WHEN user_a = ${id} THEN user_b ELSE user_a END AS friend_id,
+                  i.code AS friend_code,
+                  CASE WHEN user_a = ${id} THEN nick_a ELSE nick_b END AS nickname,
+                  met_mode, met_topic, created_at
+           FROM friendships
+           JOIN identities i
+             ON i.id = CASE WHEN user_a = ${id} THEN user_b ELSE user_a END
+           WHERE user_a = ${id} OR user_b = ${id}
+         ) f) AS friends,
+        (SELECT COALESCE(json_agg(other), '[]'::json) FROM (
+           SELECT blocked_id AS other FROM blocks WHERE blocker_id = ${id}
+           UNION SELECT blocker_id AS other FROM blocks WHERE blocked_id = ${id}
+         ) b) AS blocked`;
+    const r = (rows[0] || {}) as Record<string, unknown>;
+    const parse = (v: unknown): Record<string, unknown>[] =>
+      Array.isArray(v) ? v as Record<string, unknown>[]
+      : typeof v === "string" ? JSON.parse(v) as Record<string, unknown>[] : [];
+    const friends: FriendRow[] = parse(r.friends).map((f) => ({
+      friendId: String(f.friend_id), friendCode: String(f.friend_code),
+      nickname: f.nickname ? String(f.nickname) : null,
+      metMode: String(f.met_mode), metTopic: String(f.met_topic),
+      createdAt: Number(f.created_at),
+    }));
+    const blocked = new Set(parse(r.blocked).map((b) => String(b)));
+    return { friends, blocked };
   }
   async setNickname(ownerId: string, friendId: string, nickname: string) {
     const sql = await this.sql();

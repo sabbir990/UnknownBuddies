@@ -12,6 +12,9 @@ import {
 } from "@/lib/identity-client";
 import type { EmojiGroup } from "@shared/emoji-data";
 import { decideRestoreScreen } from "@/lib/restore";
+import {
+  deriveSyncActivity, heartbeatIntervalMs, jitteredIntervalMs, syncIntervalMs,
+} from "@/lib/polling";
 
 const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "😡", "👍", "👎", "🔥", "🎉", "🙏"];
 
@@ -274,6 +277,9 @@ export default function UnknownBuddiesApp() {
   // and double-taps cannot queue duplicate requests behind slow polls.
   const [busy, setBusy] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  // True only while the Pusher socket + private channel are live;
+  // adaptive polling relaxes then, and tightens again on disconnect.
+  const [pusherConnected, setPusherConnected] = useState(false);
 
   const identityRef = useRef<Identity | null>(null);
   const identityCreatorRef = useRef(new IdentityCreator<Identity>());
@@ -284,6 +290,7 @@ export default function UnknownBuddiesApp() {
   const syncRef = useRef<(() => Promise<void>) | null>(null);
   const syncInFlightRef = useRef(false);
   const syncQueuedRef = useRef(false);
+  const lastSyncAtRef = useRef(0);
   const lastSeenSentRef = useRef<{ sessionId: string; at: number } | null>(null);
   const seenEventsRef = useRef<Set<string>>(new Set());
   const firstSyncRef = useRef(true);
@@ -449,8 +456,8 @@ export default function UnknownBuddiesApp() {
   // ---------------------------------------------------------- sync loop
   const sync = useCallback(async () => {
     if (!identityRef.current && !(ageBandRef.current && rulesRef.current)) return;
-    // Coalesce polls: on a slow connection a 2.5s interval otherwise
-    // piles up overlapping syncs that saturate the browser's per-host
+    // Coalesce polls: on a slow connection frequent intervals otherwise
+    // pile up overlapping syncs that saturate the browser's per-host
     // connection pool, and button taps then wait behind polls and look
     // dead. One in flight + at most one queued re-run.
     if (syncInFlightRef.current) { syncQueuedRef.current = true; return; }
@@ -458,6 +465,7 @@ export default function UnknownBuddiesApp() {
     // With several windows open this frees connections for the visible one.
     if (typeof document !== "undefined" && document.hidden && !firstSyncRef.current) return;
     syncInFlightRef.current = true;
+    lastSyncAtRef.current = Date.now();
     try {
       const sid = sessionIdRef.current;
       const d = await api(`/api/sync${sid ? `?sessionId=${encodeURIComponent(sid)}` : ""}`);
@@ -595,9 +603,36 @@ export default function UnknownBuddiesApp() {
     sync();
     loadFriends();
     /* eslint-enable react-hooks/set-state-in-effect */
-    const iv = setInterval(sync, 2500);
-    return () => clearInterval(iv);
   }, [identity, sync, loadFriends]);
+
+  // Adaptive polling (free-tier capacity): chat 2.5s, queue 3s,
+  // helper/claim 5s, home 15s, wall/ended 20s; with Pusher connected
+  // realtime nudges sync instantly and polling relaxes to 15s/30s.
+  // Jitter avoids lockstep herds; hidden tabs skip sync entirely and
+  // visibilitychange/focus sync immediately on return.
+  const syncActivity = deriveSyncActivity({
+    screen,
+    sessionEnded: Boolean(session?.ended),
+    hasClaimNotice: notices.length > 0,
+    available,
+    skillCount: skills.length,
+  });
+  useEffect(() => {
+    if (!identity) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    const schedule = () => {
+      if (stopped) return;
+      const hidden = typeof document !== "undefined" && document.hidden;
+      const base = syncIntervalMs(hidden ? "hidden" : syncActivity, pusherConnected);
+      timer = setTimeout(() => {
+        if (typeof document === "undefined" || !document.hidden) void sync();
+        schedule();
+      }, jitteredIntervalMs(base));
+    };
+    schedule();
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [identity, sync, syncActivity, pusherConnected]);
 
   // Presence heartbeat (skills + availability feed the live board).
   const sendPresence = useCallback(async (nextSkills?: string[], nextAvailable?: boolean) => {
@@ -640,11 +675,22 @@ export default function UnknownBuddiesApp() {
     if (!identity) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial presence heartbeat
     sendPresence();
-    const iv = setInterval(sendPresence, 12_000);
+    // Heartbeat 25s (was 12s): server grace is 90s, so background
+    // throttling (~60s) still keeps helpers listed, at half the writes.
+    // Hidden tabs keep heartbeating for exactly that reason; only sync
+    // pauses in the background.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    const schedule = () => {
+      if (stopped) return;
+      timer = setTimeout(() => { void sendPresence(); schedule(); },
+        heartbeatIntervalMs());
+    };
+    schedule();
     // Leaving for good: drop queue + presence immediately (keepalive fetch
     // can carry the Authorization header; sendBeacon cannot). Returning
     // to a backgrounded tab refreshes presence/sync right away so the
-    // shorter server TTL never leaves a stale ghost or a missing buddy.
+    // server TTL never leaves a stale ghost or a missing buddy.
     const onPageHide = () => {
       const idn = identityRef.current;
       if (!idn) return;
@@ -658,24 +704,43 @@ export default function UnknownBuddiesApp() {
       if (document.visibilityState === "visible") { sendPresence(); sync(); }
     };
     const onPageShow = () => { sendPresence(); sync(); };
+    // Focus/online: catch up immediately instead of waiting out a
+    // relaxed idle interval (throttled so focus+visibility don't double).
+    const onFocus = () => {
+      if (document.hidden) return;
+      if (Date.now() - lastSyncAtRef.current < 2_000) return;
+      sync();
+    };
+    const onOnline = () => { sendPresence(); sync(); };
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      clearInterval(iv);
+      stopped = true;
+      if (timer) clearTimeout(timer);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [identity, sendPresence, sync]);
 
-  // Pusher acceleration when configured; polling above stays as fallback.
+  // Pusher realtime when configured: server nudges trigger an immediate
+  // sync, and adaptive polling relaxes to a safety net only while the
+  // socket + private channel are actually live. Any disconnect/error
+  // flips pusherConnected off, restoring fast polling automatically.
+  // No keys = graceful polling-only, exactly as before.
   useEffect(() => {
     const key = process.env.NEXT_PUBLIC_PUSHER_KEY;
     const cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
     if (!identity || !key || !cluster) return;
     let pusher: { disconnect: () => void } | null = null;
+    let cancelled = false;
     import("pusher-js").then(({ default: Pusher }) => {
+      if (cancelled) return;
       const client = new Pusher(key, {
         cluster,
         authEndpoint: "/api/pusher/auth",
@@ -684,8 +749,25 @@ export default function UnknownBuddiesApp() {
       pusher = client;
       const channel = client.subscribe(`private-user-${identity.id}`);
       channel.bind("update", () => { sync(); });
-    }).catch(() => undefined);
-    return () => { pusher?.disconnect(); };
+      // Only relax polling once the private channel is authorized;
+      // a socket that connects but fails auth must not slow updates.
+      channel.bind("pusher:subscription_succeeded", () => {
+        if (!cancelled) { setPusherConnected(true); sync(); }
+      });
+      channel.bind("pusher:subscription_error", () => {
+        if (!cancelled) setPusherConnected(false);
+      });
+      const drop = () => { if (!cancelled) setPusherConnected(false); };
+      client.connection.bind("disconnected", drop);
+      client.connection.bind("unavailable", drop);
+      client.connection.bind("failed", drop);
+      client.connection.bind("error", drop);
+    }).catch(() => { if (!cancelled) setPusherConnected(false); });
+    return () => {
+      cancelled = true;
+      setPusherConnected(false);
+      pusher?.disconnect();
+    };
   }, [identity, sync]);
 
   useEffect(() => {

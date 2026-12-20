@@ -26,7 +26,7 @@ Vercel serverless cannot host a WebSocket hub, so realtime is layered:
 
 | Concern | Production | Fallback (local / plain deploy) |
 |---|---|---|
-| Realtime notifications | **Pusher Channels** private per-user channels nudge the client to sync instantly | Polling `GET /api/sync` every ~2.5s — same features, slightly slower |
+| Realtime notifications | **Pusher Channels** private per-user channels nudge the client to sync instantly; polling relaxes to a 15s/30s safety net while connected | Adaptive polling `GET /api/sync`: chat 2.5s, queue 3s, helper/claim 5s, home 15s, wall/ended 20s, hidden tab paused (presence heartbeat 25s vs 90s grace) — same features, slightly slower |
 | Presence / queue / sessions / inbox | **Redis** (Upstash REST or Redis Cloud TCP), one versioned state document with compare-and-swap (Lua) so matching and first-claim stay atomic across serverless instances | In-memory state — **single instance only**; on Vercel without Upstash, users on different instances cannot see each other |
 | Identities, friendships, blocks, reports, Kindness Wall | **Postgres** via `DATABASE_URL` (Neon/Supabase/Vercel Postgres, HTTP driver) | In-memory — lost on restart/redeploy |
 | Country detection | Vercel geo header `x-vercel-ip-country` | Dev override only when `ALLOW_DEV_COUNTRY_OVERRIDE=1` (never in production) |
@@ -112,6 +112,30 @@ A plain deploy with **no env vars** also boots (in-memory + polling), which
 is fine for a first look — but matching across instances and durable
 friends/wall data need Upstash + `DATABASE_URL`, and instant notifications
 need Pusher.
+
+## Free capacity notes (adaptive polling + Pusher Sandbox)
+
+Polling cost per 10-minute visit (syncs + presence heartbeats), before
+this upgrade 290 everywhere:
+
+| State | Polling only | Pusher connected |
+|---|---|---|
+| Home / idle browsing | 64 | 44 |
+| Helper Available awaiting claim | 144 | 64 |
+| Queue / searching | 224 | 64 |
+| Active chat | 264 | 64 |
+
+To enable Pusher (free Sandbox, no card): create an account at
+pusher.com → Channels → Create app (name e.g. `unknownbuddy`, cluster
+closest to users, e.g. `ap2` for South Asia) → App Keys tab. In Vercel
+Project → Settings → Environment Variables (Production + Preview) add
+`PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` from
+App Keys, plus `NEXT_PUBLIC_PUSHER_KEY` = same key and
+`NEXT_PUBLIC_PUSHER_CLUSTER` = same cluster. Never paste the secret in
+chat/code. Redeploy, then `/api/public` should report
+`transport: "pusher+polling"`. Without keys the app polls adaptively
+and everything still works; if Pusher disconnects, clients fall back
+to fast polling automatically.
 
 ## GitHub
 
