@@ -243,7 +243,7 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     ageBand: me.ageBand,
     serverTime: Date.now(),
     transport: pusherConfigured() ? "pusher+polling" : "polling",
-    online: board.online,
+    online: board.online, helpersOnline: board.helpersOnline, waiting: board.waiting,
     board: board.skills,
     modeWaiting: board.modeWaiting,
     queueCounts: board.queueCounts,
@@ -328,7 +328,7 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   await notifyUsers(notify);
   const state = await readState();
   const board = boardCounts(state, me.id, await friendIdSet(me));
-  return json({ online: board.online, board: board.skills, modeWaiting: board.modeWaiting, queueCounts: board.queueCounts, country, ageBand: me.ageBand });
+  return json({ online: board.online, helpersOnline: board.helpersOnline, waiting: board.waiting, board: board.skills, modeWaiting: board.modeWaiting, queueCounts: board.queueCounts, country, ageBand: me.ageBand });
 }
 
 async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Response> {
@@ -479,7 +479,7 @@ async function handleCancelRequest(me: AuthedUser, requestId: string): Promise<R
   });
   const board = boardCounts(await readState(), me.id, await friendIdSet(me));
   return json({
-    ok: true, online: board.online, board: board.skills,
+    ok: true, online: board.online, helpersOnline: board.helpersOnline, waiting: board.waiting, board: board.skills,
     modeWaiting: board.modeWaiting, queueCounts: board.queueCounts,
   });
 }
@@ -742,7 +742,7 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     const board = boardCounts(state, viewer?.id,
       viewer ? await friendIdSet(viewer) : new Set());
     return json({
-      online: board.online, board: board.skills, modeWaiting: board.modeWaiting,
+      online: board.online, helpersOnline: board.helpersOnline, waiting: board.waiting, board: board.skills, modeWaiting: board.modeWaiting,
       queueCounts: board.queueCounts,
       transport: pusherConfigured() ? "pusher+polling" : "polling",
       // Safe health signal: backend kinds only, never env values.

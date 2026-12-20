@@ -61,3 +61,44 @@ describe("friend + non-friend helpers all show on Live Board", () => {
     expect(viewer.skills[0].friends).toEqual([{ friendId: "u_friend", code: "u_friend-code" }]);
   });
 });
+
+describe("counter logic: helpers are a subset of online buddies (unique people)", () => {
+  it("3 helpers with many skills each: online 3, helpers 3 — never 8 vs 3", () => {
+    const s = emptyState();
+    const many = ["Programming", "Math", "English", "Physics", "Chemistry", "Biology", "History", "Music"];
+    for (const id of ["u_1", "u_2", "u_3"]) {
+      s.presence[id] = { id, code: `${id}-code`, country: null, skills: many, available: true, lastSeen: Date.now() };
+    }
+    const viewer = boardCounts(s, "u_viewer");
+    // Per-skill rows are listings: they sum to 24. Dashboard stats are people.
+    expect(viewer.skills.reduce((sum, r) => sum + r.online, 0)).toBe(24);
+    expect(viewer.online).toBe(3);
+    expect(viewer.helpersOnline).toBe(3);
+    expect(viewer.helpersOnline).toBeLessThanOrEqual(viewer.online);
+    // Self excluded from every counter.
+    const asHelper = boardCounts(s, "u_1");
+    expect(asHelper.online).toBe(2);
+    expect(asHelper.helpersOnline).toBe(2);
+  });
+
+  it("mixed helper/seeker/session/listed-off: helpers and waiting stay subsets", () => {
+    const s = emptyState();
+    const now = Date.now();
+    s.presence["u_helper"] = { id: "u_helper", code: "h", country: null, skills: ["Programming", "Math"], available: true, lastSeen: now };
+    s.presence["u_off"] = { id: "u_off", code: "o", country: null, skills: ["Programming"], available: false, lastSeen: now };
+    s.presence["u_seeker"] = { id: "u_seeker", code: "s", country: null, skills: [], available: false, lastSeen: now };
+    s.presence["u_idle"] = { id: "u_idle", code: "i", country: null, skills: ["Math"], available: false, lastSeen: now };
+    s.requests["r1"] = {
+      id: "r1", userId: "u_seeker", code: "s", mode: "help-exchange", role: "seeker",
+      topic: "Programming", topicNorm: "programming", lang: "both", scope: "worldwide",
+      country: null, message: "", status: "open", createdAt: now,
+      expiresAt: now + 60000, notified: [], notifiedCodes: [],
+    } as never;
+    const viewer = boardCounts(s, "u_viewer");
+    expect(viewer.online).toBe(2); // helper + waiting seeker; listed-off/idle excluded
+    expect(viewer.helpersOnline).toBe(1); // listed-off is not a helper online
+    expect(viewer.waiting).toBe(1);
+    expect(viewer.helpersOnline).toBeLessThanOrEqual(viewer.online);
+    expect(viewer.waiting).toBeLessThanOrEqual(viewer.online);
+  });
+});

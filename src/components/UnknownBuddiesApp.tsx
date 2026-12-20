@@ -232,6 +232,8 @@ export default function UnknownBuddiesApp() {
   const [bdOnly, setBdOnly] = useState(false);
   const [requestNote, setRequestNote] = useState("");
   const [online, setOnline] = useState<number | null>(null);
+  const [helpersOnline, setHelpersOnline] = useState(0);
+  const [waitingPeople, setWaitingPeople] = useState(0);
   const [board, setBoard] = useState<BoardSkill[]>([]);
   const [modeWaiting, setModeWaiting] = useState<Record<string, number>>({});
   const [queueCounts, setQueueCounts] = useState<Record<string, Record<string, number>>>({});
@@ -349,7 +351,7 @@ export default function UnknownBuddiesApp() {
     const stored = identityRef.current;
     fetch("/api/public", stored ? { headers: { Authorization: `Bearer ${stored.token}` } } : undefined)
       .then((r) => r.json()).then((d) => {
-        setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
+        setOnline(d.online); if (typeof d.helpersOnline === "number") setHelpersOnline(d.helpersOnline); if (typeof d.waiting === "number") setWaitingPeople(d.waiting); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
         setQueueCounts(d.queueCounts || {});
       }).catch(() => undefined);
   }, []);
@@ -469,7 +471,7 @@ export default function UnknownBuddiesApp() {
           try { localStorage.setItem("ub_identity", JSON.stringify(identityRef.current)); } catch { /* noop */ }
         }
       }
-      setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
+      setOnline(d.online); if (typeof d.helpersOnline === "number") setHelpersOnline(d.helpersOnline); if (typeof d.waiting === "number") setWaitingPeople(d.waiting); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
       setQueueCounts(d.queueCounts || {});
       if (d.myRequest) setMatchingInfo(d.myRequest);
       if (Array.isArray(d.pendingNotices)) setNotices(d.pendingNotices);
@@ -627,7 +629,7 @@ export default function UnknownBuddiesApp() {
           tabId: tabIdRef.current,
         }),
       });
-      setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
+      setOnline(d.online); if (typeof d.helpersOnline === "number") setHelpersOnline(d.helpersOnline); if (typeof d.waiting === "number") setWaitingPeople(d.waiting); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
       setQueueCounts(d.queueCounts || {});
     } catch { /* transient */ }
   }, [api, ensureIdentity, skills, available]);
@@ -1125,8 +1127,8 @@ export default function UnknownBuddiesApp() {
                   <div><h3>{t.asHelper}</h3><p>{t.skillsHint}</p></div>
                 </div>
                 <div className="dash-stats">
-                  <div className="dash-stat"><div className="v"><span className="live-dot" />{board.reduce((sum, b) => sum + b.online, 0)}</div><div className="k">{t.helpersOnline}</div></div>
-                  <div className="dash-stat"><div className="v">{board.reduce((sum, b) => sum + b.waiting, 0)}</div><div className="k">{t.waiting}</div></div>
+                  <div className="dash-stat"><div className="v"><span className="live-dot" />{online === null ? helpersOnline : Math.min(helpersOnline, online)}</div><div className="k">{t.helpersOnline}</div></div>
+                  <div className="dash-stat"><div className="v">{online === null ? waitingPeople : Math.min(waitingPeople, online)}</div><div className="k">{t.waiting}</div></div>
                   <div className="dash-stat"><div className="v">7</div><div className="k">{t.mode}</div></div>
                 </div>
                 <div className="tile-grid">
@@ -1315,7 +1317,7 @@ export default function UnknownBuddiesApp() {
                     if (reqId) {
                       const d = await api(`/api/requests/${reqId}`, { method: "DELETE" });
                       if (typeof d.online === "number") {
-                        setOnline(d.online); setBoard(d.board || []);
+                        setOnline(d.online); if (typeof d.helpersOnline === "number") setHelpersOnline(d.helpersOnline); if (typeof d.waiting === "number") setWaitingPeople(d.waiting); setBoard(d.board || []);
                         setModeWaiting(d.modeWaiting || {}); setQueueCounts(d.queueCounts || {});
                       }
                     }

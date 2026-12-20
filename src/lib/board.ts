@@ -35,11 +35,28 @@ export function boardCounts(
     }
     return skills.get(key)!;
   };
+  // Counter definitions (all unique PEOPLE, self excluded, same presence
+  // grace — pruneState already dropped expired presence):
+  //  online        = other buddies matchable now (Available helper, open
+  //                  queue request, or active session)
+  //  helpersOnline = other buddies Available with >=1 listed skill.
+  //                  Strict subset of `online`: one helper with 8 skills
+  //                  is ONE helper, never 8. (Dashboard previously summed
+  //                  per-skill board rows, showing 8 helpers vs 3 online.)
+  //  waiting       = other buddies with an open queue request (unique
+  //                  people, also a subset of `online`).
+  // Per-skill board rows are skill listings and may sum higher.
   let online = 0;
+  let helpersOnline = 0;
   for (const p of Object.values(state.presence)) {
     if (p.id === excludeId) continue;
     if (isCountedOnline(state, p)) online += 1;
+    if (p.available && p.skills.length > 0) helpersOnline += 1;
+    const seenSkills = new Set<string>();
     for (const skill of p.skills) {
+      const norm = normalizeTopic(skill);
+      if (seenSkills.has(norm)) continue;
+      seenSkills.add(norm);
       const row = ensure(skill);
       // Listed but Available off must still be VISIBLE on the board as
       // "listed" — silently hiding them made seekers think nobody with
@@ -54,8 +71,10 @@ export function boardCounts(
   }
   const modeWaiting: Record<string, number> = {};
   const queueCounts: Record<string, Record<string, number>> = {};
+  const waitingPeople = new Set<string>();
   for (const r of Object.values(state.requests)) {
     if (r.status !== "open" || r.userId === excludeId) continue;
+    waitingPeople.add(r.userId);
     const row = ensure(r.topic);
     row.waiting += 1;
     row.modes.add(r.mode);
@@ -65,6 +84,8 @@ export function boardCounts(
   }
   return {
     online,
+    helpersOnline,
+    waiting: waitingPeople.size,
     skills: [...skills.values()]
       .filter((s) => s.online + s.waiting + s.listed > 0)
       .map((s) => ({
