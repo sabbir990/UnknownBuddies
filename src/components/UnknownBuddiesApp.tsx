@@ -105,7 +105,7 @@ const STR = {
     discussionEndedTitle: "This Friend's Discussion has ended",
     discussionEndedBody: "Invite your friend again to open a new conversation.",
     inviteAgain: "Invite your friend again",
-    inviteSent: "🔔 Invite sent", buddyOffline: "Buddy is offline right now.",
+    inviteSent: "🔔 Invite sent", inviting: "Inviting…", invitationSent: "Invitation sent ✓", buddyOffline: "Buddy is offline right now.",
     buddyOfflineBanner: "🌙 Buddy is offline — your messages will be here when they return",
     offlineWord: "offline", endDiscussion: "End discussion",
     searchSkills: "Search skills…", searchGifs: "Search GIFs…",
@@ -171,7 +171,7 @@ const STR = {
     discussionEndedTitle: "এই বন্ধুর আলোচনা শেষ হয়েছে",
     discussionEndedBody: "নতুন কথোপকথন খুলতে বন্ধুকে আবার ডাকুন।",
     inviteAgain: "বন্ধুকে আবার ডাকুন",
-    inviteSent: "🔔 আমন্ত্রণ পাঠানো হয়েছে", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
+    inviteSent: "🔔 আমন্ত্রণ পাঠানো হয়েছে", inviting: "ডাকছি…", invitationSent: "আমন্ত্রণ পাঠানো হয়েছে ✓", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
     buddyOfflineBanner: "🌙 বন্ধু অফলাইনে আছেন — ফিরে এলে আপনার মেসেজ এখানেই পাবেন",
     offlineWord: "অফলাইনে", endDiscussion: "আলোচনা শেষ করুন",
     searchSkills: "দক্ষতা খুঁজুন…", searchGifs: "GIF খুঁজুন (mosharraf, নাটক…)",
@@ -240,6 +240,7 @@ export default function UnknownBuddiesApp() {
   const [reportOpen, setReportOpen] = useState(false);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [inviteFrom, setInviteFrom] = useState<{ fromId: string; fromCode: string } | null>(null);
+  const [inviteStates, setInviteStates] = useState<Record<string, "inviting" | "sent">>({});
   const [wallPosts, setWallPosts] = useState<WallPost[]>([]);
   const [wallText, setWallText] = useState("");
   const [replyText, setReplyText] = useState<Record<string, string>>({});
@@ -252,6 +253,7 @@ export default function UnknownBuddiesApp() {
   const rulesRef = useRef(false);
   const pendingGateRef = useRef<(() => void) | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const syncRef = useRef<(() => Promise<void>) | null>(null);
   const seenEventsRef = useRef<Set<string>>(new Set());
   const firstSyncRef = useRef(true);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -366,6 +368,8 @@ export default function UnknownBuddiesApp() {
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
       setQueueCounts(d.queueCounts || {});
       if (d.myRequest) setMatchingInfo(d.myRequest);
+      const matchedEv = [...(d.events || [])].reverse()
+        .find((ev: { type: string }) => ev.type === "matched");
       for (const ev of d.events || []) {
         if (seenEventsRef.current.has(ev.id)) continue;
         seenEventsRef.current.add(ev.id);
@@ -375,11 +379,18 @@ export default function UnknownBuddiesApp() {
         } else if (ev.type === "matched") {
           sessionIdRef.current = ev.data.sessionId;
           setMessages([]); setScreen("chat"); setModal(null); setStatus("");
+          setInviteStates({});
         } else if (ev.type === "thank_you") {
           setThankYou(String(ev.data.topic || ""));
           setNotices((prev) => prev.filter((n) => normalizeTopic(n.topic) !== normalizeTopic(String(ev.data.topic || ""))));
         } else if (ev.type === "chat_ended") {
+          // Only the current session ending closes the chat; an old session's
+          // ended event must never kill a newly accepted discussion.
+          if (matchedEv && ev.data.sessionId !== matchedEv.data.sessionId) continue;
+          if (ev.data.sessionId && sessionIdRef.current &&
+              ev.data.sessionId !== sessionIdRef.current) continue;
           if (ev.data.endReason === "time_expired") setMessages([]);
+          setInviteStates({});
           setScreen((prev) => (prev === "chat" ? "ended" : prev));
         } else if (ev.type === "friend_invite" && canUsePrivate(ageBandRef.current)) {
           setInviteFrom({ fromId: ev.data.fromId, fromCode: ev.data.fromCode });
@@ -388,7 +399,8 @@ export default function UnknownBuddiesApp() {
         }
       }
       firstSyncRef.current = false;
-      if (d.session) {
+      if (d.session && (!matchedEv || d.session.id === matchedEv.data.sessionId)) {
+        if (d.session.id !== sessionIdRef.current) sessionIdRef.current = d.session.id;
         setSession(d.session);
         // Peer is back (or just messaged): stale invite/offline notice goes.
         const peerMessaged = Array.isArray(d.messages) &&
@@ -402,9 +414,13 @@ export default function UnknownBuddiesApp() {
           if (d.session.endReason === "time_expired") setMessages([]);
           setScreen((prev) => (prev === "chat" ? "ended" : prev));
         }
-      } else if (sid) {
+      } else if (sid && !matchedEv) {
         // Session record fully purged server-side: close locally too.
         setScreen((prev) => (prev === "chat" ? "ended" : prev));
+      }
+      if (matchedEv && (!d.session || d.session.id !== matchedEv.data.sessionId)) {
+        // Payload still carried the old session; fetch the new one now.
+        setTimeout(() => { void syncRef.current?.(); }, 60);
       }
       if (Array.isArray(d.messages) && d.messages.length) {
         setMessages(d.messages);
@@ -412,6 +428,8 @@ export default function UnknownBuddiesApp() {
       }
     } catch { /* transient */ }
   }, [api, loadFriends]);
+
+  useEffect(() => { syncRef.current = sync; }, [sync]);
 
   useEffect(() => {
     if (!identity) return;
@@ -440,6 +458,8 @@ export default function UnknownBuddiesApp() {
       setQueueCounts(d.queueCounts || {});
     } catch { /* transient */ }
   }, [api, ensureIdentity, skills, available]);
+
+  useEffect(() => { syncRef.current = sync; }, [sync]);
 
   useEffect(() => {
     if (!identity) return;
@@ -1629,12 +1649,26 @@ export default function UnknownBuddiesApp() {
                         {f.online ? "🟢 Online" : "⚪ Offline"} · {f.friendCode} · {modeById(f.metMode)?.[uiLang] || f.metMode} · {f.metTopic}
                       </div>
                     </div>
-                    <button className="ghost-btn" onClick={async () => {
-                      const d = await api("/api/friends/invite", {
-                        method: "POST", body: JSON.stringify({ friendId: f.friendId }),
-                      }).catch(() => ({ online: false }));
-                      setStatus(d.online ? t.inviteSent : t.buddyOffline);
-                    }}>{t.invite}</button>
+                    <button className={`ghost-btn invite-btn ${inviteStates[f.friendId] || ""}`}
+                      disabled={Boolean(inviteStates[f.friendId])}
+                      onClick={async () => {
+                        if (inviteStates[f.friendId]) return;
+                        setInviteStates((prev) => ({ ...prev, [f.friendId]: "inviting" }));
+                        const d = await api("/api/friends/invite", {
+                          method: "POST", body: JSON.stringify({ friendId: f.friendId }),
+                        }).catch(() => ({ online: false }));
+                        if (d.online) {
+                          setInviteStates((prev) => ({ ...prev, [f.friendId]: "sent" }));
+                          setStatus(t.inviteSent);
+                        } else {
+                          setInviteStates((prev) => {
+                            const next = { ...prev }; delete next[f.friendId]; return next;
+                          });
+                          setStatus(t.buddyOffline);
+                        }
+                      }}>{inviteStates[f.friendId] === "inviting" ? t.inviting
+                        : inviteStates[f.friendId] === "sent" ? t.invitationSent
+                        : t.invite}</button>
                     <button className="ghost-btn" onClick={async () => {
                       const nickname = window.prompt(t.nickname, f.nickname || "");
                       if (nickname === null) return;

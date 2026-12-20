@@ -188,9 +188,18 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     (ev) => canUsePrivate(me.ageBand) ||
       (ev.type !== "request_notification" && ev.type !== "friend_invite"),
   );
-  const sess = sessionId ? state.sessions[sessionId] : undefined;
-  const inSession = sess && (sess.a === me.id || sess.b === me.id);
-  const messages = inSession
+  const requested = sessionId ? state.sessions[sessionId] : undefined;
+  const requestedMine = requested && (requested.a === me.id || requested.b === me.id)
+    ? requested : undefined;
+  // A newly accepted Friend's Discussion (or fresh match) must win over the
+  // previous ended session the client may still be polling: otherwise the
+  // inviter lands on "this chat has ended" instead of the new chat.
+  const newestActive = Object.values(state.sessions)
+    .filter((x) => (x.a === me.id || x.b === me.id) && !x.endedAt)
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  const sess = newestActive && (!requestedMine || requestedMine.endedAt || newestActive.createdAt > requestedMine.createdAt)
+    ? newestActive : requestedMine;
+  const messages = sess
     ? (state.messages[sess.id] || []).filter((m) => m.at > sinceMsg || sinceMsg === 0)
     : [];
   const myRequest = Object.values(state.requests)
@@ -206,7 +215,7 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     modeWaiting: board.modeWaiting,
     queueCounts: board.queueCounts,
     events,
-    session: inSession ? sessionView(sess, me.id, state) : null,
+    session: sess ? sessionView(sess, me.id, state) : null,
     messages,
     myRequest: myRequest ? requestView(state, myRequest, blocked) : null,
     friendsOnline: canUsePrivate(me.ageBand)
