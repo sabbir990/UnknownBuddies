@@ -12,6 +12,10 @@ export interface Presence {
   country: string | null;
   skills: string[];
   available: boolean;
+  /** "matchable" = available helper, in queue, or in a session (counts as
+   *  online on the board). "idle" = browsing the site: still site-present
+   *  for friend online/invite, but never counted as a matchable buddy. */
+  activity?: "idle" | "matchable";
   lastSeen: number;
 }
 
@@ -97,11 +101,23 @@ export function emptyState(): AppState {
   return { version: 0, presence: {}, requests: {}, sessions: {}, messages: {}, inbox: {}, rate: {} };
 }
 
-export const PRESENCE_TTL_MS = 45_000;
+export const PRESENCE_TTL_MS = 30_000;
 export const REQUEST_TTL_MS = 10 * 60_000;
 export const SESSION_TTL_MS = 2 * 60 * 60_000;
 export const INBOX_TTL_MS = 30 * 60_000;
 export const MAX_MESSAGES_PER_SESSION = 200;
+
+/** Recompute a buddy's presence activity from what they're actually doing:
+ *  available helper, open queue request, or active session = matchable;
+ *  anything else (idle browsing, just cancelled) = idle. */
+export function refreshPresenceActivity(s: AppState, userId: string): void {
+  const p = s.presence[userId];
+  if (!p) return;
+  const matchable = p.available
+    || Object.values(s.requests).some((r) => r.userId === userId && r.status === "open")
+    || Object.values(s.sessions).some((sess) => !sess.endedAt && (sess.a === userId || sess.b === userId));
+  p.activity = matchable ? "matchable" : "idle";
+}
 
 /** Drop expired records so the state document stays small. */
 export function pruneState(s: AppState, now = Date.now()): void {

@@ -2,7 +2,19 @@ import {
   complementaryRole, modeById, normalizeTopic, scopesCompatible,
   type Scope,
 } from "@shared/constants";
-import type { AppState, RequestRec } from "./state";
+import type { AppState, Presence, RequestRec } from "./state";
+
+/** Counted in the public "buddies online" number only when matchable:
+ *  an available helper, a buddy with an open queue request, or a buddy in
+ *  an active session. Idle browsing (including right after cancelling a
+ *  search) is site presence for friends, never a ghost online buddy. */
+export function isCountedOnline(state: AppState, p: Presence): boolean {
+  if (p.available) return true;
+  if (Object.values(state.requests).some((r) => r.userId === p.id && r.status === "open")) return true;
+  return Object.values(state.sessions).some(
+    (sess) => !sess.endedAt && (sess.a === p.id || sess.b === p.id),
+  );
+}
 
 /** Live board / queue aggregates, always excluding the viewer when known:
  *  you never see your own skills, your own queue spot, or yourself in the
@@ -17,7 +29,7 @@ export function boardCounts(state: AppState, excludeId?: string | null) {
   let online = 0;
   for (const p of Object.values(state.presence)) {
     if (p.id === excludeId) continue;
-    online += 1;
+    if (isCountedOnline(state, p)) online += 1;
     if (!p.available) continue;
     for (const skill of p.skills) ensure(skill).online += 1;
   }

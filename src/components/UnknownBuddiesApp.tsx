@@ -18,6 +18,7 @@ type Tray = "emoji" | "gif" | "sticker" | null;
 interface Identity { id: string; token: string; code: string; ageBand?: AgeBand }
 interface BoardSkill { skill: string; online: number; waiting: number; modes: string[] }
 interface MatchingInfo {
+  id?: string;
   mode: string; role: string; topic: string; neededRole: string | null;
   matchingOnline: number; matchingCodes: string[];
   notified: number; notifiedCodes: string[];
@@ -398,9 +399,34 @@ export default function UnknownBuddiesApp() {
     if (!identity) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial presence heartbeat
     sendPresence();
-    const iv = setInterval(sendPresence, 20_000);
-    return () => clearInterval(iv);
-  }, [identity, sendPresence]);
+    const iv = setInterval(sendPresence, 12_000);
+    // Leaving for good: drop queue + presence immediately (keepalive fetch
+    // can carry the Authorization header; sendBeacon cannot). Returning
+    // to a backgrounded tab refreshes presence/sync right away so the
+    // shorter server TTL never leaves a stale ghost or a missing buddy.
+    const onPageHide = () => {
+      const idn = identityRef.current;
+      if (!idn) return;
+      fetch("/api/presence/offline", {
+        method: "POST", keepalive: true,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idn.token}` },
+        body: "{}",
+      }).catch(() => undefined);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") { sendPresence(); sync(); }
+    };
+    const onPageShow = () => { sendPresence(); sync(); };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(iv);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [identity, sendPresence, sync]);
 
   // Pusher acceleration when configured; polling above stays as fallback.
   useEffect(() => {
@@ -509,6 +535,7 @@ export default function UnknownBuddiesApp() {
         sync();
       } else {
         setMatchingInfo({
+          id: d.requestId,
           mode: d.mode || m, role: d.role || r, topic: d.topic || top,
           neededRole: d.neededRole ?? null,
           matchingOnline: d.matchingOnline ?? 0,
@@ -969,10 +996,23 @@ export default function UnknownBuddiesApp() {
                 {status && <p className="status">{status}</p>}
                 <button className="cancel-btn" onClick={async () => {
                   try {
-                    const d = await api("/api/sync");
-                    if (d.myRequest) await api(`/api/requests/${d.myRequest.id}`, { method: "DELETE" });
+                    // Known request id first — no sync-then-delete race.
+                    let reqId = matchingInfo?.id;
+                    if (!reqId) {
+                      const d = await api("/api/sync");
+                      reqId = d.myRequest?.id;
+                    }
+                    if (reqId) {
+                      const d = await api(`/api/requests/${reqId}`, { method: "DELETE" });
+                      if (typeof d.online === "number") {
+                        setOnline(d.online); setBoard(d.board || []);
+                        setModeWaiting(d.modeWaiting || {}); setQueueCounts(d.queueCounts || {});
+                      }
+                    }
                   } catch { /* noop */ }
+                  setMatchingInfo(null);
                   setScreen("home");
+                  sync();
                 }}>{t.cancel}</button>
               </div>
             </section>

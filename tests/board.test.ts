@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boardCounts, matchingBuddies, requestView } from "../src/lib/board";
-import { emptyState, type AppState, type RequestRec } from "../src/lib/state";
+import { boardCounts, isCountedOnline, matchingBuddies, requestView } from "../src/lib/board";
+import { emptyState, refreshPresenceActivity, type AppState, type RequestRec } from "../src/lib/state";
 
 function stateWith(): AppState {
   const s = emptyState();
@@ -73,5 +73,74 @@ describe("matching buddies for finding stage", () => {
     expect(v.matchingCodes).toEqual(["tea-111"]);
     expect(v.notifiedCodes).toEqual(["tea-111"]);
     expect(v.neededRole).toBe("helper");
+  });
+});
+
+describe("ghost online count: idle presence is not matchable online", () => {
+  function seekerState(status: RequestRec["status"]): AppState {
+    const s = emptyState();
+    // Pure seeker: no listed skills, not Available, heartbeat presence only.
+    s.presence["u_a"] = { id: "u_a", code: "tea-111", country: "BD", skills: [], available: false, activity: "idle", lastSeen: Date.now() };
+    s.requests["req_1"] = {
+      id: "req_1", userId: "u_a", code: "tea-111", mode: "help-exchange", role: "seeker",
+      topic: "Programming", topicNorm: "programming", lang: "both", scope: "worldwide",
+      country: "BD", message: "", status, createdAt: 1,
+      expiresAt: Date.now() + 60000, notified: [], notifiedCodes: [],
+    };
+    return s;
+  }
+  it("open-request seeker counts online + queue for the other buddy", () => {
+    const s = seekerState("open");
+    refreshPresenceActivity(s, "u_a");
+    expect(s.presence["u_a"].activity).toBe("matchable");
+    const forB = boardCounts(s, "u_b");
+    expect(forB.online).toBe(1);
+    expect(forB.queueCounts).toEqual({ "help-exchange": { seeker: 1 } });
+  });
+  it("cancelled seeker drops to 0 online/queue/board while tab stays open idle", () => {
+    const s = seekerState("cancelled");
+    refreshPresenceActivity(s, "u_a");
+    expect(s.presence["u_a"].activity).toBe("idle");
+    const forB = boardCounts(s, "u_b");
+    expect(forB.online).toBe(0);
+    expect(forB.queueCounts).toEqual({});
+    expect(forB.modeWaiting).toEqual({});
+    expect(forB.skills).toEqual([]);
+    // Site presence record remains, so friend online/invite still sees them.
+    expect(Boolean(s.presence["u_a"])).toBe(true);
+    expect(isCountedOnline(s, s.presence["u_a"])).toBe(false);
+  });
+  it("idle browser with listed-but-unavailable skills is not counted", () => {
+    const s = emptyState();
+    s.presence["u_a"] = { id: "u_a", code: "tea-111", country: "BD", skills: ["Programming"], available: false, lastSeen: Date.now() };
+    refreshPresenceActivity(s, "u_a");
+    expect(boardCounts(s, "u_b").online).toBe(0);
+    expect(boardCounts(s, "u_b").skills).toEqual([]);
+  });
+  it("genuinely Available helper stays counted after cancelling a search", () => {
+    const s = seekerState("cancelled");
+    s.presence["u_a"].skills = ["Programming"];
+    s.presence["u_a"].available = true;
+    refreshPresenceActivity(s, "u_a");
+    expect(s.presence["u_a"].activity).toBe("matchable");
+    const forB = boardCounts(s, "u_b");
+    expect(forB.online).toBe(1);
+    expect(forB.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, modes: [] }]);
+    expect(forB.queueCounts).toEqual({});
+  });
+  it("active session buddies count; ended session idle buddies do not", () => {
+    const s = emptyState();
+    s.presence["u_a"] = { id: "u_a", code: "tea-111", country: "BD", skills: [], available: false, lastSeen: Date.now() };
+    s.sessions["sess_1"] = {
+      id: "sess_1", a: "u_a", b: "u_b", aCode: "tea-111", bCode: "moon-222",
+      mode: "help-exchange", topic: "Programming", lang: "both", scope: "worldwide",
+      createdAt: 1, friendState: "none", activeBaseMs: 0, activeSince: 1,
+      lastActivity: Date.now(), aTypingUntil: 0, bTypingUntil: 0, seenByA: 0, seenByB: 0,
+    };
+    expect(boardCounts(s, "u_b").online).toBe(1);
+    s.sessions["sess_1"].endedAt = Date.now();
+    refreshPresenceActivity(s, "u_a");
+    expect(s.presence["u_a"].activity).toBe("idle");
+    expect(boardCounts(s, "u_b").online).toBe(0);
   });
 });

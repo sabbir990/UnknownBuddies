@@ -14,7 +14,7 @@ import {
 import { evaluateClaim, findMatch, type MatchCandidate } from "./matching";
 import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
 import {
-  MAX_MESSAGES_PER_SESSION, REQUEST_TTL_MS, pushEvent, rateLimit,
+  MAX_MESSAGES_PER_SESSION, REQUEST_TTL_MS, pushEvent, rateLimit, refreshPresenceActivity,
   type AppState, type Msg, type RequestRec, type SessionRec,
 } from "./state";
 import { getStore, mutate, readState } from "./store";
@@ -188,6 +188,9 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   const notify = new Set<string>();
   await mutate((s) => {
     s.presence[me.id] = { id: me.id, code: me.code, country, skills: skillsFinal, available, lastSeen: Date.now() };
+    // Heartbeat alone never makes an idle browser "online": matchable only
+    // when available, in an open queue, or in an active session.
+    refreshPresenceActivity(s, me.id);
     // A matching buddy coming online gets notified about open requests,
     // so a waiting seeker is not stranded with "0 online".
     if (available) {
@@ -239,7 +242,7 @@ async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Respon
     }
     s.presence[me.id] = {
       ...(s.presence[me.id] || { skills: [], available: false }),
-      id: me.id, code: me.code, country, lastSeen: Date.now(),
+      id: me.id, code: me.code, country, activity: "matchable", lastSeen: Date.now(),
     };
     const incoming: MatchCandidate = {
       userId: me.id, mode, role, topicNorm: normalizeTopic(topic), lang, scope, country,
@@ -254,6 +257,8 @@ async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Respon
         mode, match.topic, lang, scope,
       );
       match.sessionId = sess.id;
+      refreshPresenceActivity(s, me.id);
+      refreshPresenceActivity(s, match.userId);
       return { matched: true as const, sessionId: sess.id, peerCode: match.code };
     }
     const rec: RequestRec = {
@@ -278,6 +283,7 @@ async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Respon
       }
     }
     s.requests[rec.id] = rec;
+    refreshPresenceActivity(s, me.id);
     return {
       matched: false as const, requestId: rec.id,
       mode, role, topic, neededRole: complementaryRole(mode, role),
@@ -319,6 +325,15 @@ async function handleClaim(req: Request, me: AuthedUser, requestId: string): Pro
       rec.mode, rec.topic, lang, scope,
     );
     rec.sessionId = sess.id;
+    for (const uid of [me.id, rec.userId]) {
+      if (!s.presence[uid]) {
+        s.presence[uid] = {
+          id: uid, code: uid === me.id ? me.code : rec.code, country,
+          skills: [], available: false, lastSeen: Date.now(),
+        };
+      }
+      refreshPresenceActivity(s, uid);
+    }
     // Warm thank-you for everyone else who was notified but arrived late.
     for (const otherId of rec.notified) {
       if (otherId === me.id || otherId === rec.userId) continue;
@@ -343,6 +358,26 @@ async function handleCancelRequest(me: AuthedUser, requestId: string): Promise<R
   await mutate((s) => {
     const rec = s.requests[requestId];
     if (rec && rec.userId === me.id && rec.status === "open") rec.status = "cancelled";
+    // Same mutation: a pure seeker drops out of online/board/queue counts
+    // immediately. A genuinely Available helper stays counted as helper.
+    refreshPresenceActivity(s, me.id);
+  });
+  const board = boardCounts(await readState(), me.id);
+  return json({
+    ok: true, online: board.online, board: board.skills,
+    modeWaiting: board.modeWaiting, queueCounts: board.queueCounts,
+  });
+}
+
+/** Tab closed / page hidden for good (pagehide keepalive): cancel any open
+ *  queue request and drop presence so no ghost buddy lingers. An active
+ *  session is kept for reconnect; presence heartbeat restores on return. */
+async function handlePresenceOffline(me: AuthedUser): Promise<Response> {
+  await mutate((s) => {
+    for (const r of Object.values(s.requests)) {
+      if (r.userId === me.id && r.status === "open") r.status = "cancelled";
+    }
+    delete s.presence[me.id];
   });
   return json({ ok: true });
 }
@@ -428,6 +463,8 @@ async function handleSessionAction(
       }
       case "end": {
         endSession(s, notify, sess, me.id);
+        refreshPresenceActivity(s, sess.a);
+        refreshPresenceActivity(s, sess.b);
         return { ok: true as const };
       }
       case "friend": {
@@ -500,7 +537,11 @@ async function handleReport(req: Request, me: AuthedUser): Promise<Response> {
   const notify = new Set<string>();
   await mutate((s) => {
     const live = s.sessions[sessionId];
-    if (live) endSession(s, notify, live, me.id);
+    if (live) {
+      endSession(s, notify, live, me.id);
+      refreshPresenceActivity(s, live.a);
+      refreshPresenceActivity(s, live.b);
+    }
   });
   await notifyUsers(notify);
   return json({ ok: true });
@@ -525,6 +566,8 @@ async function handleBlock(req: Request, me: AuthedUser): Promise<Response> {
     for (const sess of Object.values(s.sessions)) {
       if (!sess.endedAt && ((sess.a === me.id && sess.b === blockedId) || (sess.b === me.id && sess.a === blockedId))) {
         endSession(s, notify, sess, me.id);
+        refreshPresenceActivity(s, sess.a);
+        refreshPresenceActivity(s, sess.b);
       }
     }
   });
@@ -580,10 +623,12 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
         for (const r of Object.values(s.requests)) {
           if (r.userId === me.id && r.status === "open") r.status = "cancelled";
         }
+        refreshPresenceActivity(s, me.id);
       });
     }
     return json({ ok: true, ageBand: body.ageBand });
   }
+  if (head === "presence" && arg === "offline" && method === "POST") return handlePresenceOffline(me);
   if (head === "presence" && method === "POST") return handlePresence(req, me);
   if (head === "requests" && !arg && method === "POST") return handleCreateRequest(req, me);
   if (head === "requests" && arg && sub === "claim" && method === "POST") return handleClaim(req, me, arg);
@@ -643,6 +688,8 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
         { id: fromId, code: from?.code || "buddy" }, { id: me.id, code: me.code },
         "help-exchange", "Friend adda", "both", "worldwide", true,
       );
+      refreshPresenceActivity(s, me.id);
+      refreshPresenceActivity(s, fromId);
       return { sessionId: sess.id };
     });
     await notifyUsers(notify);
