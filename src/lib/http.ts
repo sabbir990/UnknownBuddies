@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { AgeBand } from "@shared/constants";
 import { getDb } from "./db";
 
 export function json(data: unknown, status = 200): Response {
@@ -27,7 +28,7 @@ export function newBuddyCode(): string {
   return `${word}-${num}`;
 }
 
-export interface AuthedUser { id: string; code: string }
+export interface AuthedUser { id: string; code: string; ageBand: AgeBand }
 
 /** Bearer token = "<identityId>.<secret>"; only the hash is stored. */
 export async function requireAuth(req: Request): Promise<AuthedUser | null> {
@@ -41,7 +42,7 @@ export async function requireAuth(req: Request): Promise<AuthedUser | null> {
   const presented = Buffer.from(hashToken(token));
   const stored = Buffer.from(identity.tokenHash);
   if (presented.length !== stored.length || !timingSafeEqual(presented, stored)) return null;
-  return { id: identity.id, code: identity.code };
+  return { id: identity.id, code: identity.code, ageBand: identity.ageBand };
 }
 
 /**

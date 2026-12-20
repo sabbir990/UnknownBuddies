@@ -16,7 +16,7 @@ const hind = Hind_Siliguri({
 export const metadata: Metadata = {
   title: "UnknownBuddy — Strangers helping strangers",
   description:
-    "Anonymous 18+ one-to-one stranger help: Help Exchange, Study Together, Skill Swap, Mock Interview and more. No signup, temporary chats.",
+    "Strangers helping strangers: Help Exchange, Study Together, Skill Swap, Mock Interview and a public Kindness Wall. 14+ public modes, 18+ private 1-to-1. No signup, temporary chats.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

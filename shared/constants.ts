@@ -5,6 +5,29 @@ export type Scope = "worldwide" | "bd-only";
 export type UiLang = "en" | "bn";
 
 export const FRIEND_UNLOCK_SECONDS = 120;
+
+/** Age rule (settled 2026-12-20): minimum 14+. Public surfaces (Live Board
+ *  browsing, Kindness Wall posts/replies) are open to 14–17. Private 1-to-1
+ *  modes, friend add/invites, skill listing/availability, incoming claim
+ *  alerts and Google Meet stay 18+. Age is self-declared, session-only. */
+export type AgeBand = "14-17" | "18+";
+export function isAgeBand(v: unknown): v is AgeBand {
+  return v === "14-17" || v === "18+";
+}
+/** Modes that pair two strangers privately — 18+ only. */
+export const PRIVATE_MODE_IDS = [
+  "help-exchange", "study-together", "skill-swap",
+  "mock-interview", "newcomer-buddy", "ask-a-local",
+] as const;
+export function isPrivateMode(modeId: string): boolean {
+  return (PRIVATE_MODE_IDS as readonly string[]).includes(modeId);
+}
+export function canUsePrivate(band: AgeBand | null | undefined): boolean {
+  return band === "18+";
+}
+export function canUsePublic(band: AgeBand | null | undefined): boolean {
+  return band === "14-17" || band === "18+";
+}
 export const MAX_MESSAGE_LENGTH = 1000;
 
 export function languagesCompatible(a: LangPref, b: LangPref): boolean {

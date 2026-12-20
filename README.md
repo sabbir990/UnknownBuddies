@@ -1,6 +1,8 @@
 # UnknownBuddy
 
-Anonymous 18+ one-to-one stranger-help web app. No signup, temporary chats,
+Anonymous stranger-help web app for real users — no simulated buddies or
+fake counts; online/board numbers come from real presence. No signup,
+temporary chats,
 strict matching: **same mode + same topic + complementary role**, never a
 random fallback.
 
@@ -25,7 +27,13 @@ Vercel serverless cannot host a WebSocket hub, so realtime is layered:
 | Identities, friendships, blocks, reports, Kindness Wall | **Postgres** via `DATABASE_URL` (Neon/Supabase/Vercel Postgres, HTTP driver) | In-memory — lost on restart/redeploy |
 | Country detection | Vercel geo header `x-vercel-ip-country` | Dev override only when `ALLOW_DEV_COUNTRY_OVERRIDE=1` (never in production) |
 
-Safety: 18+ gate, server-side personal-info filter on every message
+Safety: age rule — **minimum 14+; public modes (Live Board browsing,
+Kindness Wall) open to 14–17, private 1-to-1 modes, friend add/invites,
+skill listing/availability, incoming claim alerts and Google Meet are
+18+ only**, enforced in the API (age band stored on the identity) as well
+as the UI, with the age choice + kindness rules inside the modal where the
+user tapped. Age is self-declared and remembered for the session only.
+Server-side personal-info filter on every message
 (Google Meet links via the Meet button are the one exception), report with
 limited snapshot, block, per-user rate limits, `ADMIN_SECRET`-protected
 moderation page at `/admin`. **There is no chat-history table** — messages

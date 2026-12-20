@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  MODES, PRESET_SKILLS, modeById, normalizeTopic,
-  type LangPref, type UiLang,
+  MODES, PRESET_SKILLS, canUsePrivate, isPrivateMode, modeById, normalizeTopic,
+  type AgeBand, type LangPref, type UiLang,
 } from "@shared/constants";
 import { BANGLA_GIFS, EMOJIS, ICEBREAKERS, STICKERS, parseMeetLink } from "@shared/content";
 import { filterPersonalInfo } from "@shared/filter";
@@ -12,7 +12,7 @@ type Screen = "home" | "matching" | "chat" | "ended" | "wall";
 type Modal = "board" | "skills" | "mode" | "friends" | null;
 type Tray = "emoji" | "gif" | "sticker" | null;
 
-interface Identity { id: string; token: string; code: string }
+interface Identity { id: string; token: string; code: string; ageBand?: AgeBand }
 interface BoardSkill { skill: string; online: number; waiting: number; modes: string[] }
 interface ChatMsg { id: string; sessionId: string; from: string; kind: string; text: string; at: number; reaction?: string }
 interface SessionView {
@@ -39,7 +39,20 @@ const STR = {
     asHelper: "As a Helper", asSeeker: "As a Seeker",
     liveBoard: "Live Board", mySkills: "My Skills", mode: "Mode", myFriends: "My Friends",
     findBuddy: "Find my buddy", searching: "Looking for your buddy…", cancel: "Cancel",
-    age: "I confirm I am 18+ and agree: be kind, stay anonymous, no personal details.",
+    age: "I agree: be kind, stay anonymous, no personal details.",
+    ageTitle: "How old are you?",
+    age14: "I'm 14–17", age18: "I'm 18+",
+    ageNote: "Minimum age is 14+. Public modes are open from 14+; private 1-to-1 chat is 18+.",
+    lockedTitle: "🔒 Private 1-to-1 is 18+",
+    lockedBody: "Private chat, friend-adding, skill listing and Meet are for adults. The Kindness Wall is public — everyone can see posts and replies — and it is open from 14+.",
+    wallInstead: "Post publicly on the Kindness Wall instead",
+    continueBtn: "Continue",
+    ageAdult: "18+ confirmed · private 1-to-1 open",
+    ageTeen: "14–17 · public modes open · private 1-to-1 is 18+",
+    ageUnknown: "14+ public · 18+ private 1-to-1",
+    changeAge: "Change",
+    privateBadge: "🔒 18+ · 1-to-1",
+    publicBadge: "14+ · public",
     bdOnly: "🇧🇩 Bangladesh only", worldwide: "🌍 Worldwide",
     available: "Available to help", send: "Send", close: "Close",
     waiting: "waiting", helpersOnline: "helpers online",
@@ -78,7 +91,20 @@ const STR = {
     asHelper: "সাহায্যকারী হিসেবে", asSeeker: "সাহায্যপ্রার্থী হিসেবে",
     liveBoard: "লাইভ বোর্ড", mySkills: "আমার দক্ষতা", mode: "মোড", myFriends: "আমার বন্ধু",
     findBuddy: "আমার বাডি খুঁজুন", searching: "আপনার বাডি খুঁজছি…", cancel: "বাতিল",
-    age: "আমি নিশ্চিত করছি আমার বয়স ১৮+ এবং মানব: ভদ্র থাকব, অজ্ঞাত থাকব, ব্যক্তিগত তথ্য দেব না।",
+    age: "আমি মানব: ভদ্র থাকব, অজ্ঞাত থাকব, ব্যক্তিগত তথ্য দেব না।",
+    ageTitle: "আপনার বয়স কত?",
+    age14: "আমার বয়স ১৪–১৭", age18: "আমার বয়স ১৮+",
+    ageNote: "সর্বনিম্ন বয়স ১৪+। পাবলিক মোড ১৪+ থেকে খোলা; ব্যক্তিগত ১-টু-১ চ্যাট ১৮+।",
+    lockedTitle: "🔒 ব্যক্তিগত ১-টু-১ চ্যাট ১৮+",
+    lockedBody: "ব্যক্তিগত চ্যাট, বন্ধু যোগ, দক্ষতা তালিকা ও Meet প্রাপ্তবয়স্কদের জন্য। দয়ার দেয়াল পাবলিক — সবাই পোস্ট ও উত্তর দেখতে পারে — এবং ১৪+ থেকে খোলা।",
+    wallInstead: "এর বদলে দয়ার দেয়ালে পাবলিক পোস্ট করুন",
+    continueBtn: "চালিয়ে যান",
+    ageAdult: "১৮+ নিশ্চিত · ব্যক্তিগত ১-টু-১ খোলা",
+    ageTeen: "১৪–১৭ · পাবলিক মোড খোলা · ব্যক্তিগত ১-টু-১ ১৮+",
+    ageUnknown: "১৪+ পাবলিক · ১৮+ ব্যক্তিগত ১-টু-১",
+    changeAge: "বদলান",
+    privateBadge: "🔒 ১৮+ · ১-টু-১",
+    publicBadge: "১৪+ · পাবলিক",
     bdOnly: "🇧🇩 শুধু বাংলাদেশ", worldwide: "🌍 সারা বিশ্ব",
     available: "সাহায্যের জন্য উপলব্ধ", send: "পাঠান", close: "বন্ধ করুন",
     waiting: "অপেক্ষায়", helpersOnline: "সাহায্যকারী অনলাইনে",
@@ -125,7 +151,11 @@ export default function UnknownBuddiesApp() {
   const [theme, setTheme] = useState("midnight");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
-  const [ageOk, setAgeOk] = useState(false);
+  const [ageBand, setAgeBand] = useState<AgeBand | null>(null);
+  const [rulesOk, setRulesOk] = useState(false);
+  const [gatePurpose, setGatePurpose] = useState<"private" | "public" | null>(null);
+  const [gateBand, setGateBand] = useState<AgeBand | null>(null);
+  const [gateRules, setGateRules] = useState(false);
   const [mode, setMode] = useState("help-exchange");
   const [role, setRole] = useState("seeker");
   const [topic, setTopic] = useState("Programming");
@@ -162,9 +192,12 @@ export default function UnknownBuddiesApp() {
   const [wallText, setWallText] = useState("");
   const [replyText, setReplyText] = useState<Record<string, string>>({});
   const [portal, setPortal] = useState(false);
-  const [nowTick, setNowTick] = useState(Date.now());
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const identityRef = useRef<Identity | null>(null);
+  const ageBandRef = useRef<AgeBand | null>(null);
+  const rulesRef = useRef(false);
+  const pendingGateRef = useRef<(() => void) | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const seenEventsRef = useRef<Set<string>>(new Set());
   const firstSyncRef = useRef(true);
@@ -181,7 +214,15 @@ export default function UnknownBuddiesApp() {
       const saved = localStorage.getItem("ub_identity");
       if (saved) {
         const idn = JSON.parse(saved) as Identity;
-        setIdentity(idn); identityRef.current = idn; setAgeOk(true);
+        setIdentity(idn); identityRef.current = idn;
+      }
+      // Age choice is remembered for this session only.
+      const savedBand = sessionStorage.getItem("ub_age_band");
+      if (savedBand === "14-17" || savedBand === "18+") {
+        setAgeBand(savedBand); ageBandRef.current = savedBand;
+      }
+      if (sessionStorage.getItem("ub_rules") === "1") {
+        setRulesOk(true); rulesRef.current = true;
       }
       const savedSkills = localStorage.getItem("ub_skills");
       if (savedSkills) setSkills(JSON.parse(savedSkills) as string[]);
@@ -207,11 +248,13 @@ export default function UnknownBuddiesApp() {
     return data;
   }, []);
 
-  const ensureIdentity = useCallback(async (): Promise<Identity> => {
+  const ensureIdentity = useCallback(async (band?: AgeBand): Promise<Identity> => {
     if (identityRef.current) return identityRef.current;
+    const useBand = band || ageBandRef.current;
+    if (!useBand) throw new Error("Age confirmation required.");
     const res = await fetch("/api/identity", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ageConfirmed: true }),
+      body: JSON.stringify({ ageBand: useBand, rulesConfirmed: true }),
     });
     if (!res.ok) throw new Error("identity creation failed");
     const data = (await res.json()) as Identity;
@@ -221,7 +264,7 @@ export default function UnknownBuddiesApp() {
   }, []);
 
   const loadFriends = useCallback(async () => {
-    if (!identityRef.current) return;
+    if (!identityRef.current || !canUsePrivate(ageBandRef.current)) return;
     try { const d = await api("/api/friends"); setFriends(d.friends || []); } catch { /* offline */ }
   }, [api]);
 
@@ -236,7 +279,7 @@ export default function UnknownBuddiesApp() {
         if (seenEventsRef.current.has(ev.id)) continue;
         seenEventsRef.current.add(ev.id);
         if (firstSyncRef.current && ev.type === "request_notification") continue;
-        if (ev.type === "request_notification") {
+        if (ev.type === "request_notification" && canUsePrivate(ageBandRef.current)) {
           setNotices((prev) => [...prev.filter((n) => n.requestId !== ev.data.requestId), ev.data as Notice]);
         } else if (ev.type === "matched") {
           sessionIdRef.current = ev.data.sessionId;
@@ -246,7 +289,7 @@ export default function UnknownBuddiesApp() {
           setNotices((prev) => prev.filter((n) => normalizeTopic(n.topic) !== normalizeTopic(String(ev.data.topic || ""))));
         } else if (ev.type === "chat_ended") {
           setScreen((prev) => (prev === "chat" ? "ended" : prev));
-        } else if (ev.type === "friend_invite") {
+        } else if (ev.type === "friend_invite" && canUsePrivate(ageBandRef.current)) {
           setInviteFrom({ fromId: ev.data.fromId, fromCode: ev.data.fromCode });
         } else if (ev.type === "friend_added") {
           loadFriends();
@@ -278,8 +321,10 @@ export default function UnknownBuddiesApp() {
   const sendPresence = useCallback(async () => {
     if (!identityRef.current) return;
     try {
+      const adult = canUsePrivate(ageBandRef.current);
       const d = await api("/api/presence", {
-        method: "POST", body: JSON.stringify({ skills, available }),
+        method: "POST",
+        body: JSON.stringify({ skills: adult ? skills : [], available: adult && available }),
       });
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
     } catch { /* transient */ }
@@ -330,9 +375,55 @@ export default function UnknownBuddiesApp() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // ---------------------------------------------------------- age gate
+  // The age choice + kindness rules always appear inside a modal, right
+  // where the user tapped — never as a checkbox hidden outside it.
+  function openGate(purpose: "private" | "public", pending?: () => void) {
+    pendingGateRef.current = pending || null;
+    setGateBand(ageBandRef.current);
+    setGateRules(rulesRef.current);
+    setGatePurpose(purpose);
+  }
+  function requireGate(purpose: "private" | "public", action: () => void) {
+    const band = ageBandRef.current;
+    const ok = rulesRef.current &&
+      (purpose === "private" ? canUsePrivate(band) : band !== null);
+    if (ok) action();
+    else openGate(purpose, action);
+  }
+  async function confirmAge(band: AgeBand, rules: boolean) {
+    setAgeBand(band); ageBandRef.current = band;
+    setRulesOk(rules); rulesRef.current = rules;
+    try {
+      sessionStorage.setItem("ub_age_band", band);
+      if (rules) sessionStorage.setItem("ub_rules", "1");
+      else sessionStorage.removeItem("ub_rules");
+    } catch { /* session storage unavailable */ }
+    if (!rules) return;
+    // Sync the band to the server identity so API gates enforce it.
+    if (identityRef.current) {
+      if (identityRef.current.ageBand !== band) {
+        await api("/api/age", {
+          method: "POST", body: JSON.stringify({ ageBand: band, rulesConfirmed: true }),
+        });
+        const updated = { ...identityRef.current, ageBand: band };
+        identityRef.current = updated; setIdentity(updated);
+        localStorage.setItem("ub_identity", JSON.stringify(updated));
+      }
+    } else {
+      await ensureIdentity(band);
+    }
+    if (!canUsePrivate(band)) { setNotices([]); setInviteFrom(null); setFriends([]); }
+    else loadFriends();
+  }
+
   // ---------------------------------------------------------- actions
-  async function startRequest(overrides?: { mode: string; role: string; topic: string }) {
-    if (!ageOk && !identityRef.current) { setStatus(t.age); return; }
+  function startRequest(overrides?: { mode: string; role: string; topic: string }) {
+    const m0 = overrides?.mode || mode;
+    if (m0 === "kindness-wall") { openWall(); return; }
+    requireGate("private", () => { void doStartRequest(overrides); });
+  }
+  async function doStartRequest(overrides?: { mode: string; role: string; topic: string }) {
     const m = overrides?.mode || mode;
     const r = overrides?.role || role;
     const top = (overrides?.topic || (customTopic.trim() || topic)).trim();
@@ -363,7 +454,10 @@ export default function UnknownBuddiesApp() {
     }
   }
 
-  async function claimNotice(notice: Notice) {
+  function claimNotice(notice: Notice) {
+    requireGate("private", () => { void doClaimNotice(notice); });
+  }
+  async function doClaimNotice(notice: Notice) {
     try {
       await ensureIdentity();
       const d = await api(`/api/requests/${notice.requestId}/claim`, {
@@ -430,6 +524,28 @@ export default function UnknownBuddiesApp() {
     else setScreen("ended");
   }
 
+  function submitWallPost() {
+    requireGate("public", () => { void doSubmitWallPost(); });
+  }
+  async function doSubmitWallPost() {
+    try {
+      await ensureIdentity();
+      await api("/api/wall", { method: "POST", body: JSON.stringify({ text: wallText }) });
+      setWallText(""); openWall();
+    } catch (err) { setStatus(err instanceof Error ? err.message : "Failed."); }
+  }
+  function submitWallReply(postId: string) {
+    requireGate("public", () => { void doSubmitWallReply(postId); });
+  }
+  async function doSubmitWallReply(postId: string) {
+    try {
+      await ensureIdentity();
+      await api(`/api/wall/${postId}/reply`, {
+        method: "POST", body: JSON.stringify({ text: replyText[postId] || "" }),
+      });
+      setReplyText({ ...replyText, [postId]: "" }); openWall();
+    } catch (err) { setStatus(err instanceof Error ? err.message : "Failed."); }
+  }
   async function openWall() {
     setModal(null); setScreen("wall");
     try {
@@ -472,8 +588,8 @@ export default function UnknownBuddiesApp() {
 
   // ---------------------------------------------------------- render
   const tourItems = uiLang === "bn"
-    ? ["কে অনলাইনে দেখুন","আমার দক্ষতা লিখুন","মোড বাছুন","১৮+ ও নিয়ম","ম্যাচ পান","অনুরোধ নিন","সেশন চালান","দয়ার দেয়াল","বড় ইমোজি","GIF পাঠান","Meet কল","বন্ধু যোগ করুন"]
-    : ["See who's online","List my skills","Pick a mode","18+ & rules","Get matched","Claim a request","Run a session","Kindness Wall","Big emoji pop","Send a GIF","Meet call","Add a friend"];
+    ? ["কে অনলাইনে দেখুন","আমার দক্ষতা লিখুন","মোড বাছুন","বয়স ও নিয়ম","ম্যাচ পান","অনুরোধ নিন","সেশন চালান","দয়ার দেয়াল","বড় ইমোজি","GIF পাঠান","Meet কল","বন্ধু যোগ করুন"]
+    : ["See who's online","List my skills","Pick a mode","Age & rules","Get matched","Claim a request","Run a session","Kindness Wall","Big emoji pop","Send a GIF","Meet call","Add a friend"];
 
   return (
     <div className={`shell ${reducedMotion ? "reduced-motion" : ""}`} data-theme={theme} data-screen={screen}>
@@ -490,7 +606,7 @@ export default function UnknownBuddiesApp() {
 
       {/* Helper request notifications, top corner */}
       <div className="notice-stack" aria-live="polite">
-        {notices.map((n) => {
+        {canUsePrivate(ageBand) && notices.map((n) => {
           const m = modeById(n.mode);
           const secs = Math.max(0, Math.ceil((n.expiresAt - nowTick) / 1000));
           const total = 60;
@@ -565,7 +681,7 @@ export default function UnknownBuddiesApp() {
                 <span><b>{online === null ? "…" : online}</b> {t.online}</span>
               </div>
             </div>
-            <span className="proto-badge">18+</span>
+            <span className="proto-badge">14+</span>
             <div className="spacer" />
             <button className="icon-btn" aria-label={t.myFriends}
               onClick={() => { setModal("friends"); loadFriends(); }}>
@@ -609,7 +725,7 @@ export default function UnknownBuddiesApp() {
                   <button className="tile wide" onClick={() => setModal("skills")}>
                     <span className="tile-icon ti-skills">🛠</span>
                     <span><span className="tile-title">{t.mySkills}</span>
-                    <span className="tile-meta">{skills.length ? skills.slice(0, 3).join(", ") + (skills.length > 3 ? "…" : "") : t.skillsHint} · {available ? "🟢" : "⚪"}</span></span>
+                    <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${skills.length ? skills.slice(0, 3).join(", ") + (skills.length > 3 ? "…" : "") : t.skillsHint} · ${available ? "🟢" : "⚪"}`}</span></span>
                     <span className="chev">›</span>
                   </button>
                 </div>
@@ -636,7 +752,7 @@ export default function UnknownBuddiesApp() {
                   <button className="tile" onClick={() => { setModal("friends"); loadFriends(); }}>
                     <span className="tile-icon ti-friends">🤝</span>
                     <span><span className="tile-title">{t.myFriends}</span>
-                    <span className="tile-meta">{friends.length} · {friends.filter((f) => f.online).length} online</span></span>
+                    <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${friends.length} · ${friends.filter((f) => f.online).length} online`}</span></span>
                     <span className="chev">›</span>
                   </button>
                 </div>
@@ -686,14 +802,24 @@ export default function UnknownBuddiesApp() {
                     </label>
                   </>
                 )}
-                <label className={`confirm-card ${ageOk ? "checked" : ""}`}>
-                  <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
-                  <span>{t.age}</span>
-                </label>
+                <div className="age-status">
+                  <span>{ageBand === "18+" ? `✅ ${t.ageAdult}` : ageBand === "14-17" ? `🌱 ${t.ageTeen}` : `🛡️ ${t.ageUnknown}`}</span>
+                  <button className="ghost-btn small" onClick={() =>
+                    openGate(isPrivateMode(mode) ? "private" : "public")}>{t.changeAge}</button>
+                </div>
                 {status && <p className="status">{status}</p>}
-                <button className="start-btn" onClick={() => startRequest()}>
-                  {mode === "kindness-wall" ? t.wallTitle : `${t.findBuddy} →`}
-                </button>
+                {ageBand === "14-17" && isPrivateMode(mode) ? (
+                  <>
+                    <p className="age-locked-note">{t.lockedBody}</p>
+                    <button className="start-btn" onClick={() => openWall()}>
+                      💛 {t.wallInstead}
+                    </button>
+                  </>
+                ) : (
+                  <button className="start-btn" onClick={() => startRequest()}>
+                    {mode === "kindness-wall" ? t.wallTitle : `${t.findBuddy} →`}
+                  </button>
+                )}
                 <p className="start-notify">🔔 {t.boardHint}</p>
                 <div className="safety-row">
                   <span>🕶️ {uiLang === "bn" ? "সম্পূর্ণ অজ্ঞাত" : "Fully anonymous"}</span>
@@ -760,9 +886,11 @@ export default function UnknownBuddiesApp() {
                   </div>
                 </div>
                 <div className="chat-header-actions">
-                  <button className="meet-btn" onClick={() => { setMeetOpen(true); setMeetError(""); }}>
-                    🎥 {t.meet}
-                  </button>
+                  {canUsePrivate(ageBand) && (
+                    <button className="meet-btn" onClick={() => { setMeetOpen(true); setMeetError(""); }}>
+                      🎥 {t.meet}
+                    </button>
+                  )}
                   <button className="icon-btn" aria-label={t.myFriends}
                     onClick={() => { setModal("friends"); loadFriends(); }}>🤝</button>
                   <button className="icon-btn" aria-label={t.report} onClick={() => setReportOpen(true)}>⋯</button>
@@ -772,11 +900,13 @@ export default function UnknownBuddiesApp() {
               <div className="chat-chrome">
               <div className="slim-strip">
                 <span className="status-chip session-chip">⏱ {fmtMs(activeMs)} · {modeById(session.mode)?.[uiLang]}</span>
+                {canUsePrivate(ageBand) && (
                 <span className={`status-chip friend-chip ${unlocked ? "unlocked" : ""}`}>
                   {session.friendState === "friends" ? `🤝 ${t.friendAdded}`
                     : unlocked ? t.friendReady
                     : `🔒 ${t.friendIn} ${fmtMs(unlockMs - activeMs)}`}
                 </span>
+                )}
                 <button className="opener-btn" onClick={() => setOpenerOpen(!openerOpen)}>✨ {t.opener}</button>
               </div>
               <div className="friend-track"><div style={{ width: `${Math.min(100, (activeMs / unlockMs) * 100)}%` }} /></div>
@@ -840,7 +970,7 @@ export default function UnknownBuddiesApp() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {unlocked && session.friendState === "none" && (
+              {canUsePrivate(ageBand) && unlocked && session.friendState === "none" && (
                 <div className="friend-card">
                   <p>{t.friendPrompt}</p>
                   <div className="row">
@@ -851,8 +981,8 @@ export default function UnknownBuddiesApp() {
                   </div>
                 </div>
               )}
-              {session.friendState === "sent" && <div className="friend-card"><p>{t.waitingAccept}</p></div>}
-              {session.friendState === "incoming" && (
+              {canUsePrivate(ageBand) && session.friendState === "sent" && <div className="friend-card"><p>{t.waitingAccept}</p></div>}
+              {canUsePrivate(ageBand) && session.friendState === "incoming" && (
                 <div className="friend-card">
                   <p>{t.friendPrompt}</p>
                   <div className="row">
@@ -944,15 +1074,7 @@ export default function UnknownBuddiesApp() {
                 <button className="ghost-btn" onClick={() => setScreen("home")}>✕ {t.close}</button>
               </div>
               <div className="wall-compose">
-              <form className="row" onSubmit={async (e) => {
-                e.preventDefault();
-                if (!ageOk && !identityRef.current) { setStatus(t.age); return; }
-                await ensureIdentity();
-                try {
-                  await api("/api/wall", { method: "POST", body: JSON.stringify({ text: wallText }) });
-                  setWallText(""); openWall();
-                } catch (err) { setStatus(err instanceof Error ? err.message : "Failed."); }
-              }}>
+              <form className="row" onSubmit={(e) => { e.preventDefault(); submitWallPost(); }}>
                 <input value={wallText} onChange={(e) => setWallText(e.target.value)}
                   placeholder={t.wallPlaceholder} maxLength={500} />
                 <button className="primary-btn small" type="submit">{t.post}</button>
@@ -966,16 +1088,7 @@ export default function UnknownBuddiesApp() {
                   {p.replies.map((r) => (
                     <div key={r.id} className="wall-reply">💬 {r.text} <span className="muted small">— {r.authorCode}</span></div>
                   ))}
-                  <form className="row" onSubmit={async (e) => {
-                    e.preventDefault();
-                    await ensureIdentity();
-                    try {
-                      await api(`/api/wall/${p.id}/reply`, {
-                        method: "POST", body: JSON.stringify({ text: replyText[p.id] || "" }),
-                      });
-                      setReplyText({ ...replyText, [p.id]: "" }); openWall();
-                    } catch (err) { setStatus(err instanceof Error ? err.message : "Failed."); }
-                  }}>
+                  <form className="row" onSubmit={(e) => { e.preventDefault(); submitWallReply(p.id); }}>
                     <input value={replyText[p.id] || ""}
                       onChange={(e) => setReplyText({ ...replyText, [p.id]: e.target.value })}
                       placeholder={t.replyPlaceholder} maxLength={500} />
@@ -1058,7 +1171,7 @@ export default function UnknownBuddiesApp() {
                       <span className="b-icon">💡</span>
                       <span><span className="b-name">{b.skill}</span>
                       <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.waiting}</span></span></span>
-                      <span className="board-verb">{t.illHelp}</span>
+                      <span className="board-verb">{t.privateBadge}</span>
                     </button>
                   ))}
                   {filteredBoard.length === 0 && <p className="muted">—</p>}
@@ -1066,7 +1179,18 @@ export default function UnknownBuddiesApp() {
               </>
             )}
 
-            {modal === "skills" && (
+            {modal === "skills" && !canUsePrivate(ageBand) && (
+              <div className="age-locked">
+                <h4>{t.lockedTitle}</h4>
+                <p>{t.lockedBody}</p>
+                <button className="primary-btn small" onClick={() =>
+                  openGate("private", () => setModal("skills"))}>{t.ageTitle}</button>
+                <button className="ghost-btn" onClick={() => { setModal(null); openWall(); }}>
+                  💛 {t.wallInstead}
+                </button>
+              </div>
+            )}
+            {modal === "skills" && canUsePrivate(ageBand) && (
               <>
                 <p className="muted small">{t.skillsHint}</p>
                 <label className={`avail-toggle ${available ? "on" : ""}`}>
@@ -1116,11 +1240,18 @@ export default function UnknownBuddiesApp() {
                 {MODES.map((m) => (
                   <button key={m.id} className={`mode-card ${mode === m.id ? "selected" : ""}`}
                     onClick={() => {
-                      setMode(m.id); setRole(m.roles[0].id); setTopic(m.topics[0]); setCustomTopic("");
-                      setModal(null);
-                      if (m.id === "kindness-wall") openWall();
+                      const select = () => {
+                        setMode(m.id); setRole(m.roles[0].id); setTopic(m.topics[0]); setCustomTopic("");
+                        setModal(null);
+                        if (m.id === "kindness-wall") openWall();
+                      };
+                      if (isPrivateMode(m.id) && !canUsePrivate(ageBandRef.current)) {
+                        setMode(m.id); setRole(m.roles[0].id); setTopic(m.topics[0]); setCustomTopic("");
+                        openGate("private", select);
+                      } else select();
                     }}>
                     <span className={`phase-badge phase-${m.phase}`}>{phaseLabel(m.phase)}</span>
+                    <span className="age-badge">{isPrivateMode(m.id) ? t.privateBadge : t.publicBadge}</span>
                     <span className="mi">{m.emoji}</span>
                     <span className="mn">{m[uiLang]}</span>
                     <span className="md">{uiLang === "bn" ? m.taglineBn : m.taglineEn}</span>
@@ -1130,7 +1261,18 @@ export default function UnknownBuddiesApp() {
               </div>
             )}
 
-            {modal === "friends" && (
+            {modal === "friends" && !canUsePrivate(ageBand) && (
+              <div className="age-locked">
+                <h4>{t.lockedTitle}</h4>
+                <p>{t.lockedBody}</p>
+                <button className="primary-btn small" onClick={() =>
+                  openGate("private", () => { setModal("friends"); loadFriends(); })}>{t.ageTitle}</button>
+                <button className="ghost-btn" onClick={() => { setModal(null); openWall(); }}>
+                  💛 {t.wallInstead}
+                </button>
+              </div>
+            )}
+            {modal === "friends" && canUsePrivate(ageBand) && (
               <>
                 {friends.length === 0 && <p className="muted">{t.noFriends}</p>}
                 {friends.map((f) => (
@@ -1180,7 +1322,7 @@ export default function UnknownBuddiesApp() {
         </div>
       )}
 
-      {inviteFrom && (
+      {inviteFrom && canUsePrivate(ageBand) && (
         <div className="modal-backdrop">
           <div className="modal center">
             <p>🤝 <strong>{inviteFrom.fromCode}</strong> {t.inviteFrom}</p>
@@ -1229,6 +1371,56 @@ export default function UnknownBuddiesApp() {
               <button className="primary-btn small" type="submit">{t.sendLink}</button>
             </form>
             {meetError && <p className="status">{meetError}</p>}
+          </div>
+        </div>
+      )}
+
+      {gatePurpose && (
+        <div className="modal-backdrop age-gate-backdrop" onClick={() => setGatePurpose(null)}>
+          <div className="modal age-gate" role="dialog" aria-modal="true" aria-label={t.ageTitle}
+            onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-grab" aria-hidden="true" />
+            <div className="modal-top">
+              <h3>🛡️ {t.ageTitle}</h3>
+              <button className="modal-close" aria-label={t.close}
+                onClick={() => setGatePurpose(null)}>✕</button>
+            </div>
+            <p className="muted small">{t.ageNote}</p>
+            <div className="age-choices" role="group" aria-label={t.ageTitle}>
+              <button className={`age-choice ${gateBand === "14-17" ? "selected" : ""}`}
+                onClick={() => setGateBand("14-17")}>🌱 {t.age14}</button>
+              <button className={`age-choice ${gateBand === "18+" ? "selected" : ""}`}
+                onClick={() => setGateBand("18+")}>🔞 {t.age18}</button>
+            </div>
+            <label className={`confirm-card ${gateRules ? "checked" : ""}`}>
+              <input type="checkbox" checked={gateRules}
+                onChange={(e) => setGateRules(e.target.checked)} />
+              <span>{t.age}</span>
+            </label>
+            {gatePurpose === "private" && gateBand === "14-17" ? (
+              <div className="age-locked">
+                <h4>{t.lockedTitle}</h4>
+                <p>{t.lockedBody}</p>
+                <button className="primary-btn" onClick={async () => {
+                  await confirmAge("14-17", gateRules);
+                  setGatePurpose(null); setModal(null); openWall();
+                }}>💛 {t.wallInstead}</button>
+              </div>
+            ) : (
+              <button className="primary-btn" disabled={!gateBand || !gateRules}
+                onClick={async () => {
+                  if (!gateBand) return;
+                  try {
+                    await confirmAge(gateBand, gateRules);
+                    const pending = pendingGateRef.current;
+                    pendingGateRef.current = null;
+                    setGatePurpose(null);
+                    if (pending) pending();
+                  } catch (err) {
+                    setStatus(err instanceof Error ? err.message : "Age confirmation failed.");
+                  }
+                }}>{t.continueBtn} →</button>
+            )}
           </div>
         </div>
       )}

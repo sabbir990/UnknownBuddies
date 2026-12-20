@@ -5,8 +5,15 @@ export default function Page() {
       <Link href="/">← UnknownBuddy</Link>
       <h1>Terms of Use</h1>
       <p className="draft-note">Draft — requires legal review before public launch.</p>
-      <h2>18+ only</h2>
-      <p>UnknownBuddy is for adults. By using it you confirm you are at least 18 years old.</p>
+      <h2>Age rules: 14+ public, 18+ private</h2>
+      <p>
+        UnknownBuddy&apos;s minimum age is 14. Users aged 14–17 may browse the
+        Live Board and use public modes such as the Kindness Wall, where posts
+        and replies are visible to everyone. Private one-to-one chat, friend
+        adding and invites, skill listing/availability, and Google Meet links
+        are for adults aged 18+ only. Age is self-declared; lying about your
+        age to access private chat is a rule violation.
+      </p>
       <h2>Be kind, stay anonymous</h2>
       <p>
         No harassment, hate, sexual content, spam, scams, threats, or sharing
@@ -21,7 +28,8 @@ export default function Page() {
       </p>
       <h2>Google Meet</h2>
       <p>
-        Sending or joining a Google Meet link is optional and happens on
+        Google Meet is available to adults (18+) only. Sending or joining a
+        Google Meet link is optional and happens on
         Google&apos;s service under Google&apos;s terms. Meet may reveal your
         Google name and photo.
       </p>

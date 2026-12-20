@@ -1,6 +1,7 @@
 import {
-  FRIEND_UNLOCK_SECONDS, MAX_MESSAGE_LENGTH, complementaryRole, isModeId,
-  modeById, normalizeTopic, type LangPref, type Scope,
+  FRIEND_UNLOCK_SECONDS, MAX_MESSAGE_LENGTH, canUsePrivate, complementaryRole,
+  isAgeBand, isModeId, isPrivateMode, modeById, normalizeTopic,
+  type AgeBand, type LangPref, type Scope,
 } from "@shared/constants";
 import { BANGLA_GIFS, STICKERS, parseMeetLink } from "@shared/content";
 import { containsSevereAbuse, filterPersonalInfo } from "@shared/filter";
@@ -128,10 +129,25 @@ function scopeOf(v: unknown): Scope {
   return v === "bd-only" ? "bd-only" : "worldwide";
 }
 
+/** Private 1-to-1 features are 18+; 14–17 get public surfaces only. */
+function adultOnly(me: AuthedUser): Response | null {
+  if (canUsePrivate(me.ageBand)) return null;
+  return json({
+    error: "Private 1-to-1 chat is 18+. The Kindness Wall is public and open from 14+.",
+    code: "AGE_18_REQUIRED",
+  }, 403);
+}
+
 // ------------------------------------------------------------ handlers
 async function handleIdentity(req: Request): Promise<Response> {
   const body = await readJson(req);
-  if (body.ageConfirmed !== true) return error("You must confirm you are 18+.", 403);
+  // Minimum age is 14+. Back-compat: the old client sent ageConfirmed for 18+.
+  const ageBand: AgeBand | null = isAgeBand(body.ageBand)
+    ? body.ageBand
+    : body.ageConfirmed === true ? "18+" : null;
+  if (!ageBand || (body.rulesConfirmed !== true && body.ageConfirmed !== true)) {
+    return error("Confirm your age (14–17 or 18+) and the kindness rules to continue.", 403);
+  }
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0] || "local";
   const notify = new Set<string>();
   const allowed = await mutate((s) => rateLimit(s, `identity:${ip}`, 20));
@@ -141,8 +157,8 @@ async function handleIdentity(req: Request): Promise<Response> {
   const secret = newId();
   const token = `${id}.${secret}`;
   const code = newBuddyCode();
-  await getDb().createIdentity({ id, code, tokenHash: hashToken(token), createdAt: Date.now() });
-  return json({ id, token, code });
+  await getDb().createIdentity({ id, code, tokenHash: hashToken(token), createdAt: Date.now(), ageBand });
+  return json({ id, token, code, ageBand });
 }
 
 async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
@@ -151,7 +167,11 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
   const sinceMsg = Number(url.searchParams.get("sinceMsg") || 0);
   const state = await readState();
   const board = boardCounts(state);
-  const events = state.inbox[me.id] || [];
+  // 14–17 never receive private-contact alerts (claim requests, friend invites).
+  const events = (state.inbox[me.id] || []).filter(
+    (ev) => canUsePrivate(me.ageBand) ||
+      (ev.type !== "request_notification" && ev.type !== "friend_invite"),
+  );
   const sess = sessionId ? state.sessions[sessionId] : undefined;
   const inSession = sess && (sess.a === me.id || sess.b === me.id);
   const messages = inSession
@@ -162,6 +182,7 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   const friends = await getDb().listFriends(me.id);
   return json({
+    ageBand: me.ageBand,
     serverTime: Date.now(),
     transport: pusherConfigured() ? "pusher+polling" : "polling",
     online: board.online,
@@ -173,7 +194,9 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     myRequest: myRequest
       ? { id: myRequest.id, mode: myRequest.mode, role: myRequest.role, topic: myRequest.topic, expiresAt: myRequest.expiresAt }
       : null,
-    friendsOnline: friends.filter((f) => state.presence[f.friendId]).map((f) => f.friendId),
+    friendsOnline: canUsePrivate(me.ageBand)
+      ? friends.filter((f) => state.presence[f.friendId]).map((f) => f.friendId)
+      : [],
   });
 }
 
@@ -182,23 +205,28 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   const skills = Array.isArray(body.skills)
     ? body.skills.filter((s): s is string => typeof s === "string").map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 30)
     : [];
-  const available = body.available === true;
+  // Skill listing / availability leads to private contact: 18+ only.
+  // A 14–17 presence is counted online but never listed or notified.
+  const adult = canUsePrivate(me.ageBand);
+  const skillsFinal = adult ? skills : [];
+  const available = adult && body.available === true;
   const country = detectCountry(req);
   await mutate((s) => {
-    s.presence[me.id] = { id: me.id, code: me.code, country, skills, available, lastSeen: Date.now() };
+    s.presence[me.id] = { id: me.id, code: me.code, country, skills: skillsFinal, available, lastSeen: Date.now() };
   });
   const state = await readState();
   const board = boardCounts(state);
-  return json({ online: board.online, board: board.skills, modeWaiting: board.modeWaiting, country });
+  return json({ online: board.online, board: board.skills, modeWaiting: board.modeWaiting, country, ageBand: me.ageBand });
 }
 
 async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Response> {
+  const gate = adultOnly(me); if (gate) return gate;
   const body = await readJson(req);
   const mode = str(body.mode, 40);
   const role = str(body.role, 40);
   const topic = str(body.topic, 80).trim();
   if (!isModeId(mode)) return error("Unknown mode.");
-  if (mode === "kindness-wall") return error("Kindness Wall has no matching — post on the wall instead.");
+  if (!isPrivateMode(mode)) return error("Kindness Wall has no matching — post on the wall instead.");
   if (!complementaryRole(mode, role)) return error("Unknown role for this mode.");
   if (!topic) return error("Choose a topic or skill.");
   const lang = langOf(body.lang);
@@ -259,6 +287,7 @@ async function handleCreateRequest(req: Request, me: AuthedUser): Promise<Respon
 }
 
 async function handleClaim(req: Request, me: AuthedUser, requestId: string): Promise<Response> {
+  const gate = adultOnly(me); if (gate) return gate;
   const body = await readJson(req);
   const lang = langOf(body.lang);
   const scope = scopeOf(body.scope);
@@ -325,6 +354,7 @@ async function handleMessage(req: Request, me: AuthedUser, sessionId: string): P
   } else if (kind === "sticker") {
     if (!STICKERS.some((s) => s.id === text)) return error("Unknown sticker.");
   } else if (kind === "meet") {
+    const gate = adultOnly(me); if (gate) return gate;
     // The one link exception: only real meet.google.com links (or "new").
     if (text !== "new") {
       const link = parseMeetLink(text);
@@ -396,6 +426,7 @@ async function handleSessionAction(
       }
       case "friend": {
         const act = str(body.action, 20);
+        if (act !== "decline" && !canUsePrivate(me.ageBand)) return { error: "age" as const };
         const unlocked = sessionActiveMs(sess, now) >= FRIEND_UNLOCK_SECONDS * 1000;
         if (act === "request") {
           if (!unlocked && sess.friendState !== "friends") return { error: "locked" as const };
@@ -436,7 +467,9 @@ async function handleSessionAction(
     return error(
       result.error === "locked"
         ? `Friend unlock opens after ${FRIEND_UNLOCK_SECONDS / 60}:00 of active chat.`
-        : "Action not available.",
+        : result.error === "age"
+          ? "Adding friends is 18+. The Kindness Wall is public and open from 14+."
+          : "Action not available.",
       409,
     );
   }
@@ -522,6 +555,25 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
   if (!me) return error("Sign-in required (anonymous identity).", 401);
 
   if (head === "sync" && method === "GET") return handleSync(req, me);
+  if (head === "age" && method === "POST") {
+    // Session age choice is synced to the identity so API gates enforce it.
+    const body = await readJson(req);
+    if (!isAgeBand(body.ageBand) || body.rulesConfirmed !== true) {
+      return error("Confirm your age (14–17 or 18+) and the kindness rules to continue.", 403);
+    }
+    await getDb().setAgeBand(me.id, body.ageBand);
+    if (!canUsePrivate(body.ageBand)) {
+      // Downgrading to 14–17 immediately unlists skills/availability.
+      await mutate((s) => {
+        const p = s.presence[me.id];
+        if (p) { p.skills = []; p.available = false; }
+        for (const r of Object.values(s.requests)) {
+          if (r.userId === me.id && r.status === "open") r.status = "cancelled";
+        }
+      });
+    }
+    return json({ ok: true, ageBand: body.ageBand });
+  }
   if (head === "presence" && method === "POST") return handlePresence(req, me);
   if (head === "requests" && !arg && method === "POST") return handleCreateRequest(req, me);
   if (head === "requests" && arg && sub === "claim" && method === "POST") return handleClaim(req, me, arg);
@@ -532,6 +584,7 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
   if (head === "block" && method === "POST") return handleBlock(req, me);
 
   if (head === "friends" && method === "GET") {
+    if (!canUsePrivate(me.ageBand)) return json({ friends: [], ageBand: me.ageBand });
     const state = await readState();
     const friends = await getDb().listFriends(me.id);
     return json({
@@ -539,6 +592,7 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     });
   }
   if (head === "friends" && arg === "nickname" && method === "POST") {
+    const gate = adultOnly(me); if (gate) return gate;
     const body = await readJson(req);
     await getDb().setNickname(me.id, str(body.friendId, 80), str(body.nickname, 40).trim());
     return json({ ok: true });
@@ -549,9 +603,14 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     return json({ ok: true });
   }
   if (head === "friends" && arg === "invite" && method === "POST") {
+    const gate = adultOnly(me); if (gate) return gate;
     const body = await readJson(req);
     const friendId = str(body.friendId, 80);
     if (!(await getDb().areFriends(me.id, friendId))) return error("Not friends.", 403);
+    const friendIdentity = await getDb().getIdentity(friendId);
+    if (!friendIdentity || !canUsePrivate(friendIdentity.ageBand)) {
+      return error("That buddy is not available for private chat.", 403);
+    }
     const notify = new Set<string>();
     const { result } = await mutate((s) => {
       if (!s.presence[friendId]) return { online: false as const };
@@ -562,6 +621,7 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     return json(result);
   }
   if (head === "friends" && arg === "invite-accept" && method === "POST") {
+    const gate = adultOnly(me); if (gate) return gate;
     const body = await readJson(req);
     const fromId = str(body.fromId, 80);
     if (!(await getDb().areFriends(me.id, fromId))) return error("Not friends.", 403);

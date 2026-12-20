@@ -1,3 +1,5 @@
+import type { AgeBand } from "@shared/constants";
+
 /**
  * Durable persistence: identities, friendships, blocks, reports, kindness wall.
  * Postgres via DATABASE_URL (Neon/Supabase/Vercel Postgres — HTTP driver,
@@ -5,7 +7,7 @@
  * Deliberately NO chat-history table: messages are ephemeral (see state.ts).
  */
 
-export interface IdentityRow { id: string; code: string; tokenHash: string; createdAt: number }
+export interface IdentityRow { id: string; code: string; tokenHash: string; createdAt: number; ageBand: AgeBand }
 export interface FriendRow {
   friendId: string; friendCode: string; nickname: string | null;
   metMode: string; metTopic: string; createdAt: number;
@@ -23,6 +25,7 @@ export interface Db {
   kind: "postgres" | "memory";
   createIdentity(row: IdentityRow): Promise<void>;
   getIdentity(id: string): Promise<IdentityRow | null>;
+  setAgeBand(id: string, band: AgeBand): Promise<void>;
   addFriendship(a: string, b: string, mode: string, topic: string): Promise<void>;
   areFriends(a: string, b: string): Promise<boolean>;
   listFriends(id: string): Promise<FriendRow[]>;
@@ -50,6 +53,10 @@ class MemoryDb implements Db {
 
   async createIdentity(row: IdentityRow) { this.identities.set(row.id, row); }
   async getIdentity(id: string) { return this.identities.get(id) ?? null; }
+  async setAgeBand(id: string, band: AgeBand) {
+    const row = this.identities.get(id);
+    if (row) row.ageBand = band;
+  }
   async addFriendship(a: string, b: string, mode: string, topic: string) {
     const key = this.pairKey(a, b);
     if (!this.friendships.has(key)) {
@@ -116,6 +123,9 @@ class PostgresDb implements Db {
           CREATE TABLE IF NOT EXISTS identities (
             id TEXT PRIMARY KEY, code TEXT NOT NULL,
             token_hash TEXT NOT NULL, created_at BIGINT NOT NULL)`;
+        // Identities created before the age rule confirmed 18+ at signup,
+        // so the column defaults to '18+' for existing rows.
+        await sql`ALTER TABLE identities ADD COLUMN IF NOT EXISTS age_band TEXT NOT NULL DEFAULT '18+'`;
         await sql`
           CREATE TABLE IF NOT EXISTS friendships (
             user_a TEXT NOT NULL, user_b TEXT NOT NULL,
@@ -153,16 +163,25 @@ class PostgresDb implements Db {
 
   async createIdentity(row: IdentityRow) {
     const sql = await this.sql();
-    await sql`INSERT INTO identities (id, code, token_hash, created_at)
-      VALUES (${row.id}, ${row.code}, ${row.tokenHash}, ${row.createdAt})
+    await sql`INSERT INTO identities (id, code, token_hash, created_at, age_band)
+      VALUES (${row.id}, ${row.code}, ${row.tokenHash}, ${row.createdAt}, ${row.ageBand})
       ON CONFLICT (id) DO NOTHING`;
   }
   async getIdentity(id: string) {
     const sql = await this.sql();
-    const rows = await sql`SELECT id, code, token_hash, created_at FROM identities WHERE id = ${id}`;
+    const rows = await sql`SELECT id, code, token_hash, created_at, age_band FROM identities WHERE id = ${id}`;
     const r = rows[0] as Record<string, unknown> | undefined;
     if (!r) return null;
-    return { id: String(r.id), code: String(r.code), tokenHash: String(r.token_hash), createdAt: Number(r.created_at) };
+    const row: IdentityRow = {
+      id: String(r.id), code: String(r.code), tokenHash: String(r.token_hash),
+      createdAt: Number(r.created_at),
+      ageBand: r.age_band === "14-17" ? "14-17" : "18+",
+    };
+    return row;
+  }
+  async setAgeBand(id: string, band: AgeBand) {
+    const sql = await this.sql();
+    await sql`UPDATE identities SET age_band = ${band} WHERE id = ${id}`;
   }
   async addFriendship(a: string, b: string, mode: string, topic: string) {
     const sql = await this.sql();
