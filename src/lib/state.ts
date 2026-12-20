@@ -18,6 +18,9 @@ export interface Presence {
    *  online on the board). "idle" = browsing the site: still site-present
    *  for friend online/invite, but never counted as a matchable buddy. */
   activity?: "idle" | "matchable";
+  /** Open tab instance id -> last heartbeat. Closing one tab must not
+   *  mark the identity offline while another tab is still open. */
+  tabs?: Record<string, number>;
   lastSeen: number;
 }
 
@@ -116,6 +119,7 @@ export const REQUEST_TTL_MS = 10 * 60_000;
 export const SESSION_TTL_MS = 2 * 60 * 60_000;
 export const INBOX_TTL_MS = 30 * 60_000;
 export const MAX_MESSAGES_PER_SESSION = 200;
+export const FRIEND_INVITE_TTL_MS = 10 * 60_000;
 
 /** Recompute a buddy's presence activity from what they're actually doing:
  *  available helper, open queue request, or active session = matchable;
@@ -165,6 +169,14 @@ export function expireFriendDiscussions(s: AppState, now = Date.now()): SessionR
 export function pruneState(s: AppState, now = Date.now()): void {
   expireFriendDiscussions(s, now);
   for (const [id, p] of Object.entries(s.presence)) {
+    if (p.tabs) {
+      for (const [tabId, seen] of Object.entries(p.tabs)) {
+        if (now - seen > PRESENCE_TTL_MS) delete p.tabs[tabId];
+      }
+      const tabSeen = Object.values(p.tabs);
+      if (tabSeen.length) p.lastSeen = Math.max(p.lastSeen, ...tabSeen);
+      else delete p.tabs;
+    }
     if (now - p.lastSeen > PRESENCE_TTL_MS) delete s.presence[id];
   }
   for (const [id, r] of Object.entries(s.requests)) {
@@ -209,4 +221,65 @@ export function rateLimit(s: AppState, key: string, limit: number, windowMs = 60
   stamps.push(now);
   s.rate[key] = stamps;
   return true;
+}
+
+/** Record a heartbeat from one tab instance of an identity. */
+export function touchPresenceTab(p: Presence, tabId: string | null, now = Date.now()): void {
+  p.lastSeen = now;
+  if (!tabId) return;
+  (p.tabs ||= {})[tabId] = now;
+  // Bound the map: a reopened tab gets a fresh id, old ones expire.
+  const entries = Object.entries(p.tabs).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  p.tabs = Object.fromEntries(entries);
+}
+
+/** One tab closed. Returns true only when no fresh tab remains, i.e. the
+ *  identity really went offline. Legacy clients send no tab id: they keep
+ *  the old whole-presence removal. */
+export function removePresenceTab(
+  s: AppState, userId: string, tabId: string | null, now = Date.now(),
+): boolean {
+  const p = s.presence[userId];
+  if (!p) return true;
+  if (!tabId || !p.tabs || !(tabId in p.tabs)) {
+    if (tabId && p.tabs && Object.values(p.tabs).some((seen) => now - seen <= PRESENCE_TTL_MS)) {
+      return false; // another tab is still open
+    }
+    delete s.presence[userId];
+    return true;
+  }
+  delete p.tabs[tabId];
+  const fresh = Object.values(p.tabs).filter((seen) => now - seen <= PRESENCE_TTL_MS);
+  if (fresh.length) {
+    p.lastSeen = Math.max(...fresh);
+    return false;
+  }
+  delete s.presence[userId];
+  return true;
+}
+
+/** Queue a Friend's Discussion invite. Always queued (with expiry) even
+ *  when the friend's presence is momentarily stale/missing — an invite
+ *  must never silently vanish because a tab was just reopened. A repeat
+ *  invite from the same buddy replaces the pending one. */
+export function queueFriendInvite(
+  s: AppState, from: { id: string; code: string }, toId: string,
+  topic: string, notify: Set<string>, now = Date.now(),
+): { online: boolean; queued: true; expiresAt: number } {
+  const expiresAt = now + FRIEND_INVITE_TTL_MS;
+  if (s.inbox[toId]) {
+    s.inbox[toId] = s.inbox[toId].filter(
+      (e) => !(e.type === "friend_invite" && e.data.fromId === from.id),
+    );
+  }
+  pushEvent(s, toId, "friend_invite", {
+    fromId: from.id, fromCode: from.code, topic, expiresAt,
+  }, notify);
+  const p = s.presence[toId];
+  return { online: Boolean(p && now - p.lastSeen <= PRESENCE_TTL_MS), queued: true, expiresAt };
+}
+
+export function isExpiredFriendInvite(ev: EventRec, now = Date.now()): boolean {
+  return ev.type === "friend_invite" &&
+    typeof ev.data.expiresAt === "number" && now > ev.data.expiresAt;
 }

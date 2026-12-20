@@ -610,6 +610,15 @@ a { color: var(--a2); }
   transition: transform .2s var(--ease), border-color .2s;
 }
 .board-row:hover { transform: translateY(-1px); border-color: rgba(52,211,153,.55); background: rgba(52,211,153,.08); }
+.board-entry { display: flex; flex-direction: column; gap: 6px; }
+.board-entry .board-row { width: 100%; }
+.board-friend-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--green) 45%, transparent);
+  background: color-mix(in srgb, var(--green) 10%, transparent); }
+.friend-badge { padding: 4px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 900; white-space: nowrap;
+  background: color-mix(in srgb, var(--green) 24%, transparent); color: #bbf7d0;
+  border: 1px solid color-mix(in srgb, var(--green) 55%, transparent); }
+.board-friend-code { flex: 1; font-weight: 800; font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .b-icon { width: 42px; height: 42px; border-radius: 14px; background: rgba(255,255,255,.08); display: grid; place-items: center; font-size: 21px; }
 .b-name { font-weight: 850; font-size: 14.5px; display: block; }
 .b-meta { font-size: 12px; color: var(--muted); display: block; }

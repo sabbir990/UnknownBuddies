@@ -25,7 +25,7 @@ describe("self-exclusion on board / online / queue", () => {
     expect(mine.skills).toEqual([]);
     const others = boardCounts(s, "u_b");
     expect(others.online).toBe(1);
-    expect(others.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, modes: [] }]);
+    expect(others.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, modes: [], friends: [] }]);
     expect(boardCounts(s).online).toBe(1); // anonymous public total
   });
   it("own open request is excluded from waiting and queue badges", () => {
@@ -125,7 +125,7 @@ describe("ghost online count: idle presence is not matchable online", () => {
     expect(s.presence["u_a"].activity).toBe("matchable");
     const forB = boardCounts(s, "u_b");
     expect(forB.online).toBe(1);
-    expect(forB.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, modes: [] }]);
+    expect(forB.skills).toEqual([{ skill: "Programming", online: 1, waiting: 0, modes: [], friends: [] }]);
     expect(forB.queueCounts).toEqual({});
   });
   it("active session buddies count; ended session idle buddies do not", () => {
@@ -142,5 +142,26 @@ describe("ghost online count: idle presence is not matchable online", () => {
     refreshPresenceActivity(s, "u_a");
     expect(s.presence["u_a"].activity).toBe("idle");
     expect(boardCounts(s, "u_b").online).toBe(0);
+  });
+});
+
+describe("live board already-friend flags", () => {
+  it("flags listed buddies who are viewer friends, with code only", () => {
+    const s = stateWith();
+    const forB = boardCounts(s, "u_b", new Set(["u_a"]));
+    expect(forB.skills.find((x) => x.skill === "Programming")?.friends)
+      .toEqual([{ friendId: "u_a", code: "tea-111" }]);
+    // Non-friend viewer sees no individual buddies on the board.
+    const anon = boardCounts(s, "u_b");
+    expect(anon.skills.every((x) => x.friends.length === 0)).toBe(true);
+    // Never flag self.
+    const forA = boardCounts(s, "u_a", new Set(["u_a", "u_b"]));
+    expect(forA.skills.flatMap((x) => x.friends.map((f) => f.friendId))).not.toContain("u_a");
+  });
+  it("flags a friend waiting with an open request on that topic", () => {
+    const s = stateWith();
+    const forA = boardCounts(s, "u_a", new Set(["u_b"]));
+    expect(forA.skills.find((x) => x.skill === "Programming")?.friends)
+      .toEqual([{ friendId: "u_b", code: "moon-222" }]);
   });
 });

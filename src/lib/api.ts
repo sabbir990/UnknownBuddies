@@ -17,8 +17,9 @@ import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
 import { isSingleEmoji, toggleReaction } from "./reactions";
 import {
   INBOX_TTL_MS, MAX_MESSAGES_PER_SESSION, PRESENCE_TTL_MS, REQUEST_TTL_MS, discussionRemainingMs,
-  expireFriendDiscussions, isDiscussionWarning, pushEvent, rateLimit,
-  refreshPresenceActivity,
+  expireFriendDiscussions, isDiscussionWarning, isExpiredFriendInvite,
+  pushEvent, queueFriendInvite, rateLimit, refreshPresenceActivity,
+  removePresenceTab, touchPresenceTab,
   type AppState, type Msg, type RequestRec, type SessionRec,
 } from "./state";
 import { getStore, mutate, readState } from "./store";
@@ -132,6 +133,13 @@ function adultOnly(me: AuthedUser): Response | null {
   }, 403);
 }
 
+/** Viewer's friend ids for Live Board friend flags (adults only). */
+async function friendIdSet(me: AuthedUser): Promise<Set<string>> {
+  if (!canUsePrivate(me.ageBand)) return new Set();
+  const friends = await getDb().listFriends(me.id);
+  return new Set(friends.map((f) => f.friendId));
+}
+
 // ------------------------------------------------------------ handlers
 async function handleIdentity(req: Request): Promise<Response> {
   const body = await readJson(req);
@@ -181,12 +189,16 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     await notifyUsers(notify);
   }
   const state = await readState();
-  const board = boardCounts(state, me.id);
+  const friends = await getDb().listFriends(me.id);
+  const board = boardCounts(state, me.id,
+    canUsePrivate(me.ageBand) ? new Set(friends.map((f) => f.friendId)) : new Set());
   const blocked = await getDb().blockedPairIds(me.id);
   // 14–17 never receive private-contact alerts (claim requests, friend invites).
+  // Expired queued invites never pop up late.
   const events = (state.inbox[me.id] || []).filter(
-    (ev) => canUsePrivate(me.ageBand) ||
-      (ev.type !== "request_notification" && ev.type !== "friend_invite"),
+    (ev) => !isExpiredFriendInvite(ev, now) &&
+      (canUsePrivate(me.ageBand) ||
+        (ev.type !== "request_notification" && ev.type !== "friend_invite")),
   );
   const requested = sessionId ? state.sessions[sessionId] : undefined;
   const requestedMine = requested && (requested.a === me.id || requested.b === me.id)
@@ -213,7 +225,6 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
   const myRequest = Object.values(state.requests)
     .filter((r) => r.userId === me.id && r.status === "open")
     .sort((a, b) => b.createdAt - a.createdAt)[0];
-  const friends = await getDb().listFriends(me.id);
   return json({
     ageBand: me.ageBand,
     serverTime: Date.now(),
@@ -243,10 +254,16 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   const skillsFinal = adult ? skills : [];
   const available = adult && body.available === true;
   const country = detectCountry(req);
+  const tabId = str(body.tabId, 80) || null;
   const blocked = await getDb().blockedPairIds(me.id);
   const notify = new Set<string>();
   await mutate((s) => {
-    s.presence[me.id] = { id: me.id, code: me.code, country, skills: skillsFinal, available, lastSeen: Date.now() };
+    const prevTabs = s.presence[me.id]?.tabs;
+    s.presence[me.id] = {
+      id: me.id, code: me.code, country, skills: skillsFinal, available,
+      tabs: prevTabs, lastSeen: Date.now(),
+    };
+    touchPresenceTab(s.presence[me.id], tabId);
     // Heartbeat alone never makes an idle browser "online": matchable only
     // when available, in an open queue, or in an active session.
     refreshPresenceActivity(s, me.id);
@@ -272,7 +289,7 @@ async function handlePresence(req: Request, me: AuthedUser): Promise<Response> {
   });
   await notifyUsers(notify);
   const state = await readState();
-  const board = boardCounts(state, me.id);
+  const board = boardCounts(state, me.id, await friendIdSet(me));
   return json({ online: board.online, board: board.skills, modeWaiting: board.modeWaiting, queueCounts: board.queueCounts, country, ageBand: me.ageBand });
 }
 
@@ -421,24 +438,33 @@ async function handleCancelRequest(me: AuthedUser, requestId: string): Promise<R
     // immediately. A genuinely Available helper stays counted as helper.
     refreshPresenceActivity(s, me.id);
   });
-  const board = boardCounts(await readState(), me.id);
+  const board = boardCounts(await readState(), me.id, await friendIdSet(me));
   return json({
     ok: true, online: board.online, board: board.skills,
     modeWaiting: board.modeWaiting, queueCounts: board.queueCounts,
   });
 }
 
-/** Tab closed / page hidden for good (pagehide keepalive): cancel any open
- *  queue request and drop presence so no ghost buddy lingers. An active
- *  session is kept for reconnect; presence heartbeat restores on return. */
-async function handlePresenceOffline(me: AuthedUser): Promise<Response> {
-  await mutate((s) => {
-    for (const r of Object.values(s.requests)) {
-      if (r.userId === me.id && r.status === "open") r.status = "cancelled";
+/** One tab closed (pagehide keepalive). Per-tab tracking: only when the
+ *  last fresh tab closes do we cancel open queue requests and drop
+ *  presence — closing one tab never marks the identity offline while
+ *  another tab is open, and reopening restores presence by heartbeat.
+ *  An active session is kept for reconnect. */
+async function handlePresenceOffline(req: Request, me: AuthedUser): Promise<Response> {
+  const body = await readJson(req).catch(() => ({}));
+  const tabId = str((body as Record<string, unknown>).tabId, 80) || null;
+  const { result: fullyOffline } = await mutate((s) => {
+    const offline = removePresenceTab(s, me.id, tabId);
+    if (offline) {
+      for (const r of Object.values(s.requests)) {
+        if (r.userId === me.id && r.status === "open") r.status = "cancelled";
+      }
+    } else {
+      refreshPresenceActivity(s, me.id);
     }
-    delete s.presence[me.id];
+    return offline;
   });
-  return json({ ok: true });
+  return json({ ok: true, offline: fullyOffline });
 }
 
 async function handleMessage(req: Request, me: AuthedUser, sessionId: string): Promise<Response> {
@@ -661,7 +687,8 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
   if (head === "public" && method === "GET") {
     const viewer = await requireAuth(req).catch(() => null);
     const state = await readState();
-    const board = boardCounts(state, viewer?.id);
+    const board = boardCounts(state, viewer?.id,
+      viewer ? await friendIdSet(viewer) : new Set());
     return json({
       online: board.online, board: board.skills, modeWaiting: board.modeWaiting,
       queueCounts: board.queueCounts,
@@ -705,7 +732,7 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     }
     return json({ ok: true, ageBand: body.ageBand });
   }
-  if (head === "presence" && arg === "offline" && method === "POST") return handlePresenceOffline(me);
+  if (head === "presence" && arg === "offline" && method === "POST") return handlePresenceOffline(req, me);
   if (head === "presence" && method === "POST") return handlePresence(req, me);
   if (head === "requests" && !arg && method === "POST") return handleCreateRequest(req, me);
   if (head === "requests" && arg && sub === "claim" && method === "POST") return handleClaim(req, me, arg);
@@ -745,12 +772,17 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     }
     const notify = new Set<string>();
     const { result } = await mutate((s) => {
-      if (!s.presence[friendId]) return { online: false as const };
-      pushEvent(s, friendId, "friend_invite", {
-        fromId: me.id, fromCode: me.code, topic: FRIEND_DISCUSSION_TOPIC,
-      }, notify);
-      return { online: true as const };
+      if (!rateLimit(s, `invite:${me.id}:${friendId}`, 10)) {
+        return { online: false, queued: false as const, error: "rate" as const };
+      }
+      // Always queue with expiry, even if presence is stale/missing
+      // (e.g. friend just reopened the site in a new tab): the invite
+      // shows when they open/sync within the window. Never dropped.
+      return queueFriendInvite(
+        s, { id: me.id, code: me.code }, friendId, FRIEND_DISCUSSION_TOPIC, notify,
+      );
     });
+    if (!result.queued) return error("Slow down — invitation already sent.", 429);
     await notifyUsers(notify);
     return json(result);
   }

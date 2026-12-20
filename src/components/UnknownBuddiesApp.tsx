@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   MODES, PRESET_SKILLS, canUsePrivate, isPrivateMode, modeById, normalizeTopic,
   type AgeBand, type LangPref, type UiLang,
@@ -20,7 +20,12 @@ type Modal = "board" | "skills" | "mode" | "friends" | null;
 type Tray = "emoji" | "gif" | "sticker" | null;
 
 interface Identity { id: string; token: string; code: string; ageBand?: AgeBand }
-interface BoardSkill { skill: string; online: number; waiting: number; modes: string[] }
+interface BoardSkill {
+  skill: string; online: number; waiting: number; modes: string[];
+  /** Listed buddies who are already my friends: direct Invite, no
+   *  friend-request option (we are already friends). */
+  friends?: { friendId: string; code: string }[];
+}
 interface MatchingInfo {
   id?: string;
   mode: string; role: string; topic: string; neededRole: string | null;
@@ -109,6 +114,7 @@ const STR = {
     chatGone: "This chat is no longer available.",
     inviteAgain: "Invite your friend again",
     inviteSent: "🔔 Invite sent", inviting: "Inviting…", invitationSent: "Invitation sent ✓", buddyOffline: "Buddy is offline right now.",
+    friendBadge: "🤝 Friend", invitationQueued: "🔔 Invitation sent — your buddy will see it when they open UnknownBuddy.",
     buddyOfflineBanner: "🌙 Buddy is offline — your messages will be here when they return",
     offlineWord: "offline", endDiscussion: "End discussion",
     searchSkills: "Search skills…", searchGifs: "Search GIFs…",
@@ -177,6 +183,7 @@ const STR = {
     chatGone: "এই চ্যাটটি আর পাওয়া যাচ্ছে না।",
     inviteAgain: "বন্ধুকে আবার ডাকুন",
     inviteSent: "🔔 আমন্ত্রণ পাঠানো হয়েছে", inviting: "ডাকছি…", invitationSent: "আমন্ত্রণ পাঠানো হয়েছে ✓", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
+    friendBadge: "🤝 বন্ধু", invitationQueued: "🔔 আমন্ত্রণ পাঠানো হয়েছে — বন্ধু UnknownBuddy খুললেই দেখতে পাবেন।",
     buddyOfflineBanner: "🌙 বন্ধু অফলাইনে আছেন — ফিরে এলে আপনার মেসেজ এখানেই পাবেন",
     offlineWord: "অফলাইনে", endDiscussion: "আলোচনা শেষ করুন",
     searchSkills: "দক্ষতা খুঁজুন…", searchGifs: "GIF খুঁজুন (mosharraf, নাটক…)",
@@ -263,6 +270,10 @@ export default function UnknownBuddiesApp() {
   const firstSyncRef = useRef(true);
   const screenRef = useRef<Screen>("home");
   const dismissedEndedRef = useRef<string | null>(null);
+  // One id per tab instance: closing this tab must not mark the identity
+  // offline while another tab of the same browser is still open.
+  const reactTabId = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const tabIdRef = useRef<string>(`tab_${reactTabId}`);
   useEffect(() => { screenRef.current = screen; }, [screen]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -289,6 +300,14 @@ export default function UnknownBuddiesApp() {
         const idn = JSON.parse(saved) as Identity;
         if (idn && typeof idn.id === "string" && typeof idn.token === "string") {
           setIdentity(idn); identityRef.current = idn;
+          // Identity creation already required age + kindness rules, so a
+          // stored identity restores them in a NEW tab too (sessionStorage
+          // is per-tab and used to block presence/friends/invites there).
+          // Server age gates remain the authority.
+          if (idn.ageBand === "14-17" || idn.ageBand === "18+") {
+            setAgeBand(idn.ageBand); ageBandRef.current = idn.ageBand;
+            setRulesOk(true); rulesRef.current = true;
+          }
         } else {
           localStorage.removeItem("ub_identity");
         }
@@ -375,12 +394,36 @@ export default function UnknownBuddiesApp() {
   }, [ensureIdentity]);
 
   const loadFriends = useCallback(async () => {
-    if (!canUsePrivate(ageBandRef.current) || !rulesRef.current) return;
+    const band = ageBandRef.current || identityRef.current?.ageBand;
+    if (!canUsePrivate(band)) return;
+    if (!identityRef.current && !rulesRef.current) return;
     try {
       await ensureIdentity();
       const d = await api("/api/friends"); setFriends(d.friends || []);
     } catch { /* offline */ }
   }, [api, ensureIdentity]);
+
+  // Invite a friend to a Friend's Discussion (friends list + Live Board).
+  // The server always queues the invite with expiry, so Invitation sent
+  // is honest even if the buddy's presence is momentarily stale.
+  const inviteFriend = useCallback(async (friendId: string) => {
+    if (inviteStates[friendId]) return;
+    setInviteStates((prev) => ({ ...prev, [friendId]: "inviting" }));
+    try {
+      const d = await api("/api/friends/invite", {
+        method: "POST", body: JSON.stringify({ friendId }),
+      });
+      if (d.queued || d.online) {
+        setInviteStates((prev) => ({ ...prev, [friendId]: "sent" }));
+        setStatus(d.online ? t.inviteSent : t.invitationQueued);
+      } else throw new Error("not queued");
+    } catch {
+      setInviteStates((prev) => {
+        const next = { ...prev }; delete next[friendId]; return next;
+      });
+      setStatus(t.buddyOffline);
+    }
+  }, [api, inviteStates, t]);
 
   // ---------------------------------------------------------- sync loop
   const sync = useCallback(async () => {
@@ -388,6 +431,16 @@ export default function UnknownBuddiesApp() {
     try {
       const sid = sessionIdRef.current;
       const d = await api(`/api/sync${sid ? `?sessionId=${encodeURIComponent(sid)}` : ""}`);
+      if ((d.ageBand === "14-17" || d.ageBand === "18+") && identityRef.current) {
+        // Server is the age authority; a reopened tab adopts it so
+        // presence, friends and invite popups work immediately.
+        if (ageBandRef.current !== d.ageBand) { setAgeBand(d.ageBand); ageBandRef.current = d.ageBand; }
+        if (!rulesRef.current) { setRulesOk(true); rulesRef.current = true; }
+        if (identityRef.current.ageBand !== d.ageBand) {
+          identityRef.current = { ...identityRef.current, ageBand: d.ageBand };
+          try { localStorage.setItem("ub_identity", JSON.stringify(identityRef.current)); } catch { /* noop */ }
+        }
+      }
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
       setQueueCounts(d.queueCounts || {});
       if (d.myRequest) setMatchingInfo(d.myRequest);
@@ -413,9 +466,13 @@ export default function UnknownBuddiesApp() {
             setThankYou(String(ev.data.topic || ""));
             setNotices((prev) => prev.filter((n) => normalizeTopic(n.topic) !== normalizeTopic(String(ev.data.topic || ""))));
           }
-        } else if (ev.type === "friend_invite" && canUsePrivate(ageBandRef.current)) {
-          // A replayed invite from long ago must not pop up on reload.
-          if (!firstSync || Date.now() - (ev.at || 0) < 5 * 60_000) {
+        } else if (ev.type === "friend_invite" &&
+            canUsePrivate(ageBandRef.current || identityRef.current?.ageBand)) {
+          // Queued invites show on open within their expiry window; an
+          // expired/replayed invite must not pop up late.
+          const expiresAt = typeof ev.data.expiresAt === "number" ? ev.data.expiresAt : null;
+          if (expiresAt ? Date.now() <= expiresAt
+            : (!firstSync || Date.now() - (ev.at || 0) < 5 * 60_000)) {
             setInviteFrom({ fromId: ev.data.fromId, fromCode: ev.data.fromCode });
           }
         } else if (ev.type === "friend_added") {
@@ -491,15 +548,18 @@ export default function UnknownBuddiesApp() {
 
   // Presence heartbeat (skills + availability feed the live board).
   const sendPresence = useCallback(async (nextSkills?: string[], nextAvailable?: boolean) => {
-    if (!ageBandRef.current || !rulesRef.current) return;
+    // A stored identity restores presence in a new tab even before any
+    // per-tab age/rules state exists; server gates still apply.
+    if (!identityRef.current && (!ageBandRef.current || !rulesRef.current)) return;
     try {
       await ensureIdentity();
-      const adult = canUsePrivate(ageBandRef.current);
+      const adult = canUsePrivate(ageBandRef.current || identityRef.current?.ageBand);
       const d = await api("/api/presence", {
         method: "POST",
         body: JSON.stringify({
           skills: adult ? (nextSkills ?? skills) : [],
           available: adult && (nextAvailable ?? available),
+          tabId: tabIdRef.current,
         }),
       });
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
@@ -524,7 +584,7 @@ export default function UnknownBuddiesApp() {
       fetch("/api/presence/offline", {
         method: "POST", keepalive: true,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${idn.token}` },
-        body: "{}",
+        body: JSON.stringify({ tabId: tabIdRef.current }),
       }).catch(() => undefined);
     };
     const onVisible = () => {
@@ -1576,19 +1636,36 @@ export default function UnknownBuddiesApp() {
                 </div>
                 <div className="board-list">
                   {filteredBoard.map((b) => (
-                    <button key={b.skill} className="board-row"
-                      onClick={() => {
-                        const m = MODES.find((mm) =>
-                          mm.id !== "kindness-wall" &&
-                          mm.topics.some((tp) => normalizeTopic(tp) === normalizeTopic(b.skill))) || modeDef;
-                        setMode(m.id); setRole(m.roles[0].id); setTopic(b.skill); setCustomTopic("");
-                        startRequest({ mode: m.id, role: m.roles[0].id, topic: b.skill });
-                      }}>
-                      <span className="b-icon">💡</span>
-                      <span><span className="b-name">{b.skill}</span>
-                      <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.waiting}</span></span></span>
-                      <span className="board-verb">{t.privateBadge}</span>
-                    </button>
+                    <div key={b.skill} className="board-entry">
+                      <button className="board-row"
+                        onClick={() => {
+                          const m = MODES.find((mm) =>
+                            mm.id !== "kindness-wall" &&
+                            mm.topics.some((tp) => normalizeTopic(tp) === normalizeTopic(b.skill))) || modeDef;
+                          setMode(m.id); setRole(m.roles[0].id); setTopic(b.skill); setCustomTopic("");
+                          startRequest({ mode: m.id, role: m.roles[0].id, topic: b.skill });
+                        }}>
+                        <span className="b-icon">💡</span>
+                        <span><span className="b-name">{b.skill}</span>
+                        <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.waiting}</span></span></span>
+                        <span className="board-verb">{t.privateBadge}</span>
+                      </button>
+                      {(b.friends || []).map((bf) => (
+                        <div key={bf.friendId} className="board-friend-row">
+                          <span className="friend-badge">{t.friendBadge}</span>
+                          <span className="board-friend-code">{bf.code}</span>
+                          {/* Already friends: direct Invite only, no
+                              friend-request option. */}
+                          <button className={`ghost-btn invite-btn ${inviteStates[bf.friendId] || ""}`}
+                            disabled={Boolean(inviteStates[bf.friendId])}
+                            onClick={() => inviteFriend(bf.friendId)}>
+                            {inviteStates[bf.friendId] === "inviting" ? t.inviting
+                              : inviteStates[bf.friendId] === "sent" ? t.invitationSent
+                              : t.invite}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   ))}
                   {filteredBoard.length === 0 && <p className="muted">—</p>}
                 </div>
@@ -1712,22 +1789,7 @@ export default function UnknownBuddiesApp() {
                     </div>
                     <button className={`ghost-btn invite-btn ${inviteStates[f.friendId] || ""}`}
                       disabled={Boolean(inviteStates[f.friendId])}
-                      onClick={async () => {
-                        if (inviteStates[f.friendId]) return;
-                        setInviteStates((prev) => ({ ...prev, [f.friendId]: "inviting" }));
-                        const d = await api("/api/friends/invite", {
-                          method: "POST", body: JSON.stringify({ friendId: f.friendId }),
-                        }).catch(() => ({ online: false }));
-                        if (d.online) {
-                          setInviteStates((prev) => ({ ...prev, [f.friendId]: "sent" }));
-                          setStatus(t.inviteSent);
-                        } else {
-                          setInviteStates((prev) => {
-                            const next = { ...prev }; delete next[f.friendId]; return next;
-                          });
-                          setStatus(t.buddyOffline);
-                        }
-                      }}>{inviteStates[f.friendId] === "inviting" ? t.inviting
+                      onClick={() => inviteFriend(f.friendId)}>{inviteStates[f.friendId] === "inviting" ? t.inviting
                         : inviteStates[f.friendId] === "sent" ? t.invitationSent
                         : t.invite}</button>
                     <button className="ghost-btn" onClick={async () => {

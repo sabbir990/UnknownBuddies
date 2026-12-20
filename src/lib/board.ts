@@ -19,11 +19,20 @@ export function isCountedOnline(state: AppState, p: Presence): boolean {
 /** Live board / queue aggregates, always excluding the viewer when known:
  *  you never see your own skills, your own queue spot, or yourself in the
  *  online count — you can't help yourself. */
-export function boardCounts(state: AppState, excludeId?: string | null) {
-  const skills = new Map<string, { skill: string; online: number; waiting: number; modes: Set<string> }>();
+export interface BoardFriend { friendId: string; code: string }
+
+export function boardCounts(
+  state: AppState, excludeId?: string | null, friendIds: Set<string> = new Set(),
+) {
+  const skills = new Map<string, {
+    skill: string; online: number; waiting: number; modes: Set<string>;
+    friends: Map<string, BoardFriend>;
+  }>();
   const ensure = (skill: string) => {
     const key = normalizeTopic(skill);
-    if (!skills.has(key)) skills.set(key, { skill, online: 0, waiting: 0, modes: new Set() });
+    if (!skills.has(key)) {
+      skills.set(key, { skill, online: 0, waiting: 0, modes: new Set(), friends: new Map() });
+    }
     return skills.get(key)!;
   };
   let online = 0;
@@ -31,7 +40,14 @@ export function boardCounts(state: AppState, excludeId?: string | null) {
     if (p.id === excludeId) continue;
     if (isCountedOnline(state, p)) online += 1;
     if (!p.available) continue;
-    for (const skill of p.skills) ensure(skill).online += 1;
+    for (const skill of p.skills) {
+      const row = ensure(skill);
+      row.online += 1;
+      // Already my friend and listed here: flag them (code only, which a
+      // friend already knows) so the board can offer a direct Invite
+      // instead of any friend-request option.
+      if (friendIds.has(p.id)) row.friends.set(p.id, { friendId: p.id, code: p.code });
+    }
   }
   const modeWaiting: Record<string, number> = {};
   const queueCounts: Record<string, Record<string, number>> = {};
@@ -40,6 +56,7 @@ export function boardCounts(state: AppState, excludeId?: string | null) {
     const row = ensure(r.topic);
     row.waiting += 1;
     row.modes.add(r.mode);
+    if (friendIds.has(r.userId)) row.friends.set(r.userId, { friendId: r.userId, code: r.code });
     modeWaiting[r.mode] = (modeWaiting[r.mode] || 0) + 1;
     (queueCounts[r.mode] ||= {})[r.role] = (queueCounts[r.mode][r.role] || 0) + 1;
   }
@@ -47,7 +64,10 @@ export function boardCounts(state: AppState, excludeId?: string | null) {
     online,
     skills: [...skills.values()]
       .filter((s) => s.online + s.waiting > 0)
-      .map((s) => ({ skill: s.skill, online: s.online, waiting: s.waiting, modes: [...s.modes] }))
+      .map((s) => ({
+        skill: s.skill, online: s.online, waiting: s.waiting,
+        modes: [...s.modes], friends: [...s.friends.values()],
+      }))
       .sort((a, b) => b.online + b.waiting - (a.online + a.waiting)),
     modeWaiting,
     queueCounts,
