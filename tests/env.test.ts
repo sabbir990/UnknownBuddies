@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   resolveDatabaseUrl,
+  resolveRedisUrl,
   resolveUpstashRest,
   upstashRestFromRedisUrl,
 } from "../src/lib/env";
@@ -56,6 +57,25 @@ describe("upstash env resolution", () => {
     expect(resolveUpstashRest({
       UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
     })).toBeNull();
+  });
+
+  it("does not derive REST for non-Upstash hosts (Redis Cloud)", () => {
+    expect(upstashRestFromRedisUrl(
+      "rediss://default:fake-token@example-12345.db.redis.io:12345",
+    )).toBeNull();
+    expect(resolveUpstashRest({
+      UNKNOWNBUDDY_REDIS_REDIS_URL:
+        "rediss://default:fake-token@example-12345.db.redis.io:12345",
+    })).toBeNull();
+  });
+
+  it("resolves the raw Redis URL for the TCP client", () => {
+    expect(resolveRedisUrl({
+      UNKNOWNBUDDY_REDIS_REDIS_URL: "rediss://default:x@h.db.redis.io:12345",
+    })).toBe("rediss://default:x@h.db.redis.io:12345");
+    expect(resolveRedisUrl({ REDIS_URL: "redis://localhost:6379" }))
+      .toBe("redis://localhost:6379");
+    expect(resolveRedisUrl({})).toBeNull();
   });
 
   it("rejects malformed or non-redis URLs", () => {

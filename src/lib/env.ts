@@ -40,6 +40,10 @@ export function upstashRestFromRedisUrl(
     return null;
   }
   if (!parsed.hostname || !parsed.password) return null;
+  // REST derivation is Upstash-specific. Other providers (e.g. Redis
+  // Cloud via Vercel Marketplace, *.db.redis.io) have no REST endpoint
+  // and must be reached with a real Redis client over TCP/TLS.
+  if (!parsed.hostname.endsWith(".upstash.io")) return null;
   let token: string;
   try {
     token = decodeURIComponent(parsed.password);
@@ -48,6 +52,11 @@ export function upstashRestFromRedisUrl(
   }
   if (!token) return null;
   return { url: `https://${parsed.hostname}`, token };
+}
+
+/** Raw Redis connection URL for a TCP/TLS Redis client, if configured. */
+export function resolveRedisUrl(env: Env = process.env): string | null {
+  return env.UNKNOWNBUDDY_REDIS_REDIS_URL || env.REDIS_URL || null;
 }
 
 export function resolveUpstashRest(

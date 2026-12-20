@@ -23,7 +23,7 @@ Vercel serverless cannot host a WebSocket hub, so realtime is layered:
 | Concern | Production | Fallback (local / plain deploy) |
 |---|---|---|
 | Realtime notifications | **Pusher Channels** private per-user channels nudge the client to sync instantly | Polling `GET /api/sync` every ~2.5s — same features, slightly slower |
-| Presence / queue / sessions / inbox | **Upstash Redis** REST, one versioned state document with compare-and-swap (Lua) so matching and first-claim stay atomic across serverless instances | In-memory state — **single instance only**; on Vercel without Upstash, users on different instances cannot see each other |
+| Presence / queue / sessions / inbox | **Redis** (Upstash REST or Redis Cloud TCP), one versioned state document with compare-and-swap (Lua) so matching and first-claim stay atomic across serverless instances | In-memory state — **single instance only**; on Vercel without Upstash, users on different instances cannot see each other |
 | Identities, friendships, blocks, reports, Kindness Wall | **Postgres** via `DATABASE_URL` (Neon/Supabase/Vercel Postgres, HTTP driver) | In-memory — lost on restart/redeploy |
 | Country detection | Vercel geo header `x-vercel-ip-country` | Dev override only when `ALLOW_DEV_COUNTRY_OVERRIDE=1` (never in production) |
 
@@ -74,7 +74,7 @@ See `.env.example`. Summary:
 | Variable | Needed for | Free tier |
 |---|---|---|
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Correct matching across Vercel instances | Upstash free Redis |
-| `UNKNOWNBUDDY_REDIS_REDIS_URL` (or `REDIS_URL`) | Same, when Upstash is added via Vercel Marketplace Storage (resource `unknownbuddy-redis`); the REST endpoint/token are derived server-side | Upstash free Redis |
+| `UNKNOWNBUDDY_REDIS_REDIS_URL` (or `REDIS_URL`) | Same, when Redis is added via Vercel Marketplace Storage (resource `unknownbuddy-redis`, Redis Cloud); reached with a TCP/TLS Redis client server-side | Redis free tier |
 | `DATABASE_URL` | Durable identities/friends/blocks/reports/wall | Neon or Supabase free Postgres |
 | `UNKNOWNBUDDY_DB_DATABASE_URL` | Same, when Neon is added via Vercel Marketplace Storage (resource `unknownbuddy-db`) | Neon free Postgres |
 | `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` | Instant notifications | Pusher Channels sandbox (free) |
