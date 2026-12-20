@@ -16,7 +16,7 @@ import {
   MAX_MESSAGES_PER_SESSION, REQUEST_TTL_MS, pushEvent, rateLimit,
   type AppState, type Msg, type RequestRec, type SessionRec,
 } from "./state";
-import { mutate, readState } from "./store";
+import { getStore, mutate, readState } from "./store";
 
 // ------------------------------------------------------------ helpers
 function boardCounts(state: AppState) {
@@ -538,6 +538,8 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
     return json({
       online: board.online, board: board.skills, modeWaiting: board.modeWaiting,
       transport: pusherConfigured() ? "pusher+polling" : "polling",
+      // Safe health signal: backend kinds only, never env values.
+      backends: { store: getStore().kind, db: getDb().kind },
     });
   }
   if (head === "wall" && method === "GET") {

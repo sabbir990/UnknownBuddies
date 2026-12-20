@@ -1,8 +1,10 @@
 import type { AgeBand } from "@shared/constants";
+import { resolveDatabaseUrl } from "./env";
 
 /**
  * Durable persistence: identities, friendships, blocks, reports, kindness wall.
- * Postgres via DATABASE_URL (Neon/Supabase/Vercel Postgres — HTTP driver,
+ * Postgres via DATABASE_URL (or the Marketplace-prefixed
+ * UNKNOWNBUDDY_DB_DATABASE_URL; Neon/Supabase — HTTP driver,
  * serverless-friendly). In-memory fallback for local dev.
  * Deliberately NO chat-history table: messages are ephemeral (see state.ts).
  */
@@ -289,7 +291,7 @@ const globalForDb = globalThis as unknown as { __ubDb?: Db };
 
 export function getDb(): Db {
   if (!globalForDb.__ubDb) {
-    const url = process.env.DATABASE_URL;
+    const url = resolveDatabaseUrl();
     globalForDb.__ubDb = url ? new PostgresDb(url) : new MemoryDb();
   }
   return globalForDb.__ubDb;

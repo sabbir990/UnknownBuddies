@@ -14,7 +14,7 @@ export type AgeBand = "14-17" | "18+";
 export function isAgeBand(v: unknown): v is AgeBand {
   return v === "14-17" || v === "18+";
 }
-/** Modes that pair two strangers privately — 18+ only. */
+/** Modes that pair two buddies privately — 18+ only. */
 export const PRIVATE_MODE_IDS = [
   "help-exchange", "study-together", "skill-swap",
   "mock-interview", "newcomer-buddy", "ask-a-local",
@@ -70,8 +70,8 @@ export const MODES: ModeDef[] = [
       { id: "helper", en: "I can help", bn: "আমি সাহায্য করতে পারি" },
     ],
     topics: ["Programming", "Math", "English", "Career advice", "Study tips", "Tech support", "Design", "Business"],
-    taglineEn: "Ask for help, or offer yours — one stranger at a time.",
-    taglineBn: "সাহায্য চান, অথবা সাহায্য করুন — একবারে একজন অপরিচিতের সাথে।",
+    taglineEn: "Ask for help, or offer yours — one buddy at a time.",
+    taglineBn: "সাহায্য চান, অথবা সাহায্য করুন — একবারে একজন বাডির সাথে।",
   },
   {
     id: "study-together", emoji: "📚", en: "Study Together", bn: "একসাথে পড়াশোনা", phase: "launch",
@@ -100,8 +100,8 @@ export const MODES: ModeDef[] = [
       { id: "interviewer", en: "I'll interview", bn: "আমি ইন্টারভিউ নেব" },
     ],
     topics: ["Software job", "Bank job", "BCS viva", "University admission", "English interview", "Sales", "Freelancing", "General HR"],
-    taglineEn: "Practice with a stranger before the real panel.",
-    taglineBn: "আসল প্যানেলের আগে অপরিচিতের সাথে অনুশীলন করুন।",
+    taglineEn: "Practice with a buddy before the real panel.",
+    taglineBn: "আসল প্যানেলের আগে একজন বাডির সাথে অনুশীলন করুন।",
   },
   {
     id: "newcomer-buddy", emoji: "🧭", en: "Newcomer Buddy", bn: "নতুনদের বন্ধু", phase: "later",

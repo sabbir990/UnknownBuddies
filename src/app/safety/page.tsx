@@ -10,7 +10,7 @@ export default function Page() {
         Minimum age is 14. If you are 14–17, you can browse the Live Board and
         post on the public Kindness Wall, but private one-to-one chat, friend
         adding, skill listing and Google Meet are locked until 18. Never move
-        a conversation with a stranger to another app.
+        a conversation with a buddy to another app.
       </p>
       <h2>Stay anonymous</h2>
       <p>
@@ -33,7 +33,7 @@ export default function Page() {
       </p>
       <h2>Money and scams</h2>
       <p>
-        Never send money, gift cards, codes, or documents to a stranger, even
+        Never send money, gift cards, codes, or documents to a buddy, even
         one who helped you. Real helpers never ask.
       </p>
       <h2>If you feel unsafe</h2>

@@ -1,9 +1,11 @@
+import { resolveUpstashRest } from "./env";
 import { emptyState, pruneState, type AppState } from "./state";
 
 /**
  * Compare-and-swap document store for the ephemeral realtime state.
  *
- * - Upstash Redis (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN):
+ * - Upstash Redis (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN, or
+ *   derived from the Marketplace UNKNOWNBUDDY_REDIS_REDIS_URL / REDIS_URL):
  *   shared across Vercel serverless instances; CAS via a Lua script so
  *   first-to-claim and matching stay atomic.
  * - In-memory fallback: local dev and single-instance MVP only. On Vercel
@@ -84,10 +86,10 @@ const globalForStore = globalThis as unknown as { __ubStore?: StateStore };
 
 export function getStore(): StateStore {
   if (!globalForStore.__ubStore) {
-    const url = process.env.UPSTASH_REDIS_REST_URL;
-    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-    globalForStore.__ubStore =
-      url && token ? new UpstashStore(url, token) : new MemoryStore();
+    const config = resolveUpstashRest();
+    globalForStore.__ubStore = config
+      ? new UpstashStore(config.url, config.token)
+      : new MemoryStore();
   }
   return globalForStore.__ubStore;
 }

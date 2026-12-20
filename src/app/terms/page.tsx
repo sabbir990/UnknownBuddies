@@ -22,7 +22,7 @@ export default function Page() {
       </p>
       <h2>Help, not professional advice</h2>
       <p>
-        Buddies are strangers, not professionals. Study help, mock interviews
+        Buddies are fellow community members, not professionals. Study help, mock interviews
         and local tips are peer support, not certified advice. Verify important
         information yourself.
       </p>

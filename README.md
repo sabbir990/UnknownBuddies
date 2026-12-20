@@ -1,6 +1,6 @@
 # UnknownBuddy
 
-Anonymous stranger-help web app for real users — no simulated buddies or
+Anonymous buddy-help web app for real users — no simulated buddies or
 fake counts; online/board numbers come from real presence. No signup,
 temporary chats,
 strict matching: **same mode + same topic + complementary role**, never a
@@ -74,7 +74,9 @@ See `.env.example`. Summary:
 | Variable | Needed for | Free tier |
 |---|---|---|
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Correct matching across Vercel instances | Upstash free Redis |
+| `UNKNOWNBUDDY_REDIS_REDIS_URL` (or `REDIS_URL`) | Same, when Upstash is added via Vercel Marketplace Storage (resource `unknownbuddy-redis`); the REST endpoint/token are derived server-side | Upstash free Redis |
 | `DATABASE_URL` | Durable identities/friends/blocks/reports/wall | Neon or Supabase free Postgres |
+| `UNKNOWNBUDDY_DB_DATABASE_URL` | Same, when Neon is added via Vercel Marketplace Storage (resource `unknownbuddy-db`) | Neon free Postgres |
 | `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` | Instant notifications | Pusher Channels sandbox (free) |
 | `NEXT_PUBLIC_PUSHER_KEY`, `NEXT_PUBLIC_PUSHER_CLUSTER` | Client Pusher subscription (key/cluster only) | — |
 | `ADMIN_SECRET` | Reading reports at `/admin` | — (long random string) |

@@ -35,7 +35,7 @@ interface WallPost {
 
 const STR = {
   en: {
-    online: "buddies online", tagline: "Strangers helping strangers — anonymously.",
+    online: "buddies online", tagline: "Buddies helping buddies — anonymously.",
     asHelper: "As a Helper", asSeeker: "As a Seeker",
     liveBoard: "Live Board", mySkills: "My Skills", mode: "Mode", myFriends: "My Friends",
     findBuddy: "Find my buddy", searching: "Looking for your buddy…", cancel: "Cancel",
@@ -67,7 +67,7 @@ const STR = {
     report: "Report", block: "Block", end: "End", next: "Next buddy",
     placeholder: "Message your buddy…", typing: "Buddy is typing…",
     addFriend: "Add as friend", friendIn: "Friend unlocks in", friendReady: "🔓 Add friend ready",
-    friendPrompt: "You've been chatting for 2 minutes — not strangers anymore?",
+    friendPrompt: "You've been chatting for 2 minutes — buddies already?",
     waitingAccept: "Waiting for them to accept…", friendAdded: "Friend added 🤝",
     ended: "Chat ended", again: "Find another buddy", home: "Back home",
     opener: "Opener", sampleAd: "Sample ad",
@@ -87,7 +87,7 @@ const STR = {
     banglaGifs: "🇧🇩 বাংলা মজার GIF · Bangla movie/natok clips",
   },
   bn: {
-    online: "জন বাডি অনলাইনে", tagline: "অপরিচিতের সাহায্যে অপরিচিত — অজ্ঞাতভাবে।",
+    online: "জন বাডি অনলাইনে", tagline: "বাডির সাহায্যে বাডি — অজ্ঞাতভাবে।",
     asHelper: "সাহায্যকারী হিসেবে", asSeeker: "সাহায্যপ্রার্থী হিসেবে",
     liveBoard: "লাইভ বোর্ড", mySkills: "আমার দক্ষতা", mode: "মোড", myFriends: "আমার বন্ধু",
     findBuddy: "আমার বাডি খুঁজুন", searching: "আপনার বাডি খুঁজছি…", cancel: "বাতিল",
@@ -119,7 +119,7 @@ const STR = {
     report: "রিপোর্ট", block: "ব্লক", end: "শেষ", next: "পরের বাডি",
     placeholder: "বাডিকে মেসেজ করুন…", typing: "বাডি লিখছে…",
     addFriend: "বন্ধু হিসেবে যোগ করুন", friendIn: "বন্ধু যোগ খুলবে", friendReady: "🔓 বন্ধু যোগ প্রস্তুত",
-    friendPrompt: "২ মিনিট কথা হয়েছে — আর অপরিচিত নন?",
+    friendPrompt: "২ মিনিট কথা হয়েছে — বাডি হয়ে গেছেন?",
     waitingAccept: "তাদের গ্রহণের অপেক্ষায়…", friendAdded: "বন্ধু যোগ হয়েছে 🤝",
     ended: "চ্যাট শেষ", again: "আরেকজন বাডি খুঁজুন", home: "হোমে ফিরুন",
     opener: "ওপেনার", sampleAd: "নমুনা বিজ্ঞাপন",
@@ -656,8 +656,8 @@ export default function UnknownBuddiesApp() {
           </div>
           <h1>{uiLang === "bn" ? <>একটি অ্যাপ।<br />সাহায্যের<br />সাতটি <span className="grad-text">উপায়।</span></> : <>One app.<br />Seven ways<br />to <span className="grad-text">help.</span></>}</h1>
           <p className="lede">{uiLang === "bn"
-            ? "অজ্ঞাতভাবে একজন অপরিচিতের সাথে মিলুন — সাহায্য, পড়াশোনা, দক্ষতা বিনিময়, মক ইন্টারভিউ আরো অনেক কিছু। সাইনআপ নেই, চ্যাট অস্থায়ী।"
-            : "Get matched anonymously with one stranger at a time — for help, study focus, skill swaps, mock interviews and more. No signup, chats are temporary."}</p>
+            ? "অজ্ঞাতভাবে একজন বাডির সাথে মিলুন — সাহায্য, পড়াশোনা, দক্ষতা বিনিময়, মক ইন্টারভিউ আরো অনেক কিছু। সাইনআপ নেই, চ্যাট অস্থায়ী।"
+            : "Get matched anonymously with one buddy at a time — for help, study focus, skill swaps, mock interviews and more. No signup, chats are temporary."}</p>
           <div className="tour-card">
             <h2>{uiLang === "bn" ? "কীভাবে কাজ করে" : "How it works"}</h2>
             <p className="sub">{uiLang === "bn" ? "এক নজরে পুরো যাত্রা" : "The whole journey at a glance"}</p>
@@ -707,7 +707,7 @@ export default function UnknownBuddiesApp() {
             <section className="screen">
               <div className="home-scroll">
               <div className="dash-hero">
-                <h2>{uiLang === "bn" ? <>অপরিচিতেরা,<br /><span className="grad-text">অপরিচিতদের সাহায্যে।</span></> : <>Strangers,<br />helping <span className="grad-text">strangers.</span></>}</h2>
+                <h2>{uiLang === "bn" ? <>বাডিরা,<br /><span className="grad-text">বাডিদের সাহায্যে।</span></> : <>Buddies,<br />helping <span className="grad-text">buddies.</span></>}</h2>
                 <p>{t.tagline} {t.strictNote}</p>
               </div>
 
