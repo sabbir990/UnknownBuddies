@@ -11,6 +11,7 @@ import {
   IdentityCreator, SESSION_START_ERROR, withStaleIdentityRetry,
 } from "@/lib/identity-client";
 import type { EmojiGroup } from "@shared/emoji-data";
+import { decideRestoreScreen } from "@/lib/restore";
 
 const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "😡", "👍", "👎", "🔥", "🎉", "🙏"];
 
@@ -104,6 +105,8 @@ const STR = {
     discussionWarning: "5 minutes left — this discussion will close soon. Open a new conversation to continue.",
     discussionEndedTitle: "This Friend's Discussion has ended",
     discussionEndedBody: "Invite your friend again to open a new conversation.",
+    reconnecting: "Reconnecting to your chat…",
+    chatGone: "This chat is no longer available.",
     inviteAgain: "Invite your friend again",
     inviteSent: "🔔 Invite sent", inviting: "Inviting…", invitationSent: "Invitation sent ✓", buddyOffline: "Buddy is offline right now.",
     buddyOfflineBanner: "🌙 Buddy is offline — your messages will be here when they return",
@@ -170,6 +173,8 @@ const STR = {
     discussionWarning: "৫ মিনিট বাকি — এই আলোচনা শীঘ্রই বন্ধ হবে। চালিয়ে যেতে নতুন কথোপকথন খুলুন।",
     discussionEndedTitle: "এই বন্ধুর আলোচনা শেষ হয়েছে",
     discussionEndedBody: "নতুন কথোপকথন খুলতে বন্ধুকে আবার ডাকুন।",
+    reconnecting: "আপনার চ্যাটে আবার যুক্ত হচ্ছি…",
+    chatGone: "এই চ্যাটটি আর পাওয়া যাচ্ছে না।",
     inviteAgain: "বন্ধুকে আবার ডাকুন",
     inviteSent: "🔔 আমন্ত্রণ পাঠানো হয়েছে", inviting: "ডাকছি…", invitationSent: "আমন্ত্রণ পাঠানো হয়েছে ✓", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
     buddyOfflineBanner: "🌙 বন্ধু অফলাইনে আছেন — ফিরে এলে আপনার মেসেজ এখানেই পাবেন",
@@ -256,10 +261,23 @@ export default function UnknownBuddiesApp() {
   const syncRef = useRef<(() => Promise<void>) | null>(null);
   const seenEventsRef = useRef<Set<string>>(new Set());
   const firstSyncRef = useRef(true);
+  const screenRef = useRef<Screen>("home");
+  const dismissedEndedRef = useRef<string | null>(null);
+  useEffect(() => { screenRef.current = screen; }, [screen]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const t = STR[uiLang];
   const modeDef = modeById(mode) || MODES[0];
+
+  // Leaving the ended screen dismisses that session for good, so a
+  // refresh never brings the ended screen (or a blank chat) back.
+  const dismissEnded = useCallback(() => {
+    const id = sessionIdRef.current;
+    if (id) {
+      dismissedEndedRef.current = id;
+      try { localStorage.setItem("ub_dismissed_ended", id); } catch { /* noop */ }
+    }
+  }, []);
 
   // ---------------------------------------------------------- bootstrap
   useEffect(() => {
@@ -286,6 +304,11 @@ export default function UnknownBuddiesApp() {
       const savedSkills = localStorage.getItem("ub_skills");
       if (savedSkills) setSkills(JSON.parse(savedSkills) as string[]);
       setAvailable(localStorage.getItem("ub_available") === "1");
+      // Persisted across reloads so old inbox events never replay into
+      // a blank chat, and a dismissed ended screen stays dismissed.
+      const seen = JSON.parse(localStorage.getItem("ub_seen_events") || "[]") as string[];
+      if (Array.isArray(seen)) seenEventsRef.current = new Set(seen.slice(-200));
+      dismissedEndedRef.current = localStorage.getItem("ub_dismissed_ended");
     } catch { /* fresh start */ }
     const stored = identityRef.current;
     fetch("/api/public", stored ? { headers: { Authorization: `Bearer ${stored.token}` } } : undefined)
@@ -368,63 +391,88 @@ export default function UnknownBuddiesApp() {
       setOnline(d.online); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
       setQueueCounts(d.queueCounts || {});
       if (d.myRequest) setMatchingInfo(d.myRequest);
-      const matchedEv = [...(d.events || [])].reverse()
-        .find((ev: { type: string }) => ev.type === "matched");
+      // Events are hints; the server session record is the truth. On
+      // reload the inbox replays old matched/chat_ended events — acting
+      // on them blindly reopened ended chats as a blank screen with no
+      // exit, on every refresh. decideRestoreScreen resolves the screen
+      // from session truth + which events are genuinely new.
+      const firstSync = firstSyncRef.current;
+      let newMatchedId: string | null = null;
+      const newEndedIds: string[] = [];
       for (const ev of d.events || []) {
         if (seenEventsRef.current.has(ev.id)) continue;
         seenEventsRef.current.add(ev.id);
-        if (firstSyncRef.current && ev.type === "request_notification") continue;
-        if (ev.type === "request_notification" && canUsePrivate(ageBandRef.current)) {
-          setNotices((prev) => [...prev.filter((n) => n.requestId !== ev.data.requestId), ev.data as Notice]);
-        } else if (ev.type === "matched") {
-          sessionIdRef.current = ev.data.sessionId;
-          setMessages([]); setScreen("chat"); setModal(null); setStatus("");
-          setInviteStates({});
+        if (ev.type === "matched") newMatchedId = ev.data.sessionId;
+        else if (ev.type === "chat_ended") newEndedIds.push(ev.data.sessionId);
+        else if (ev.type === "request_notification") {
+          if (!firstSync && canUsePrivate(ageBandRef.current)) {
+            setNotices((prev) => [...prev.filter((n) => n.requestId !== ev.data.requestId), ev.data as Notice]);
+          }
         } else if (ev.type === "thank_you") {
-          setThankYou(String(ev.data.topic || ""));
-          setNotices((prev) => prev.filter((n) => normalizeTopic(n.topic) !== normalizeTopic(String(ev.data.topic || ""))));
-        } else if (ev.type === "chat_ended") {
-          // Only the current session ending closes the chat; an old session's
-          // ended event must never kill a newly accepted discussion.
-          if (matchedEv && ev.data.sessionId !== matchedEv.data.sessionId) continue;
-          if (ev.data.sessionId && sessionIdRef.current &&
-              ev.data.sessionId !== sessionIdRef.current) continue;
-          if (ev.data.endReason === "time_expired") setMessages([]);
-          setInviteStates({});
-          setScreen((prev) => (prev === "chat" ? "ended" : prev));
+          if (!firstSync) {
+            setThankYou(String(ev.data.topic || ""));
+            setNotices((prev) => prev.filter((n) => normalizeTopic(n.topic) !== normalizeTopic(String(ev.data.topic || ""))));
+          }
         } else if (ev.type === "friend_invite" && canUsePrivate(ageBandRef.current)) {
-          setInviteFrom({ fromId: ev.data.fromId, fromCode: ev.data.fromCode });
+          // A replayed invite from long ago must not pop up on reload.
+          if (!firstSync || Date.now() - (ev.at || 0) < 5 * 60_000) {
+            setInviteFrom({ fromId: ev.data.fromId, fromCode: ev.data.fromCode });
+          }
         } else if (ev.type === "friend_added") {
           loadFriends();
         }
       }
+      try {
+        localStorage.setItem("ub_seen_events",
+          JSON.stringify([...seenEventsRef.current].slice(-200)));
+      } catch { /* noop */ }
       firstSyncRef.current = false;
-      if (d.session && (!matchedEv || d.session.id === matchedEv.data.sessionId)) {
-        if (d.session.id !== sessionIdRef.current) sessionIdRef.current = d.session.id;
-        setSession(d.session);
-        // Peer is back (or just messaged): stale invite/offline notice goes.
+
+      const sess = d.session || null;
+      if (sess) {
+        sessionIdRef.current = sess.id;
+        setSession(sess);
         const peerMessaged = Array.isArray(d.messages) &&
-          d.messages.some((m: ChatMsg) => m.from === d.session.peerId);
-        if (d.session.peerOnline || d.session.peerTyping || peerMessaged) {
+          d.messages.some((m: ChatMsg) => m.from === sess.peerId);
+        if (sess.peerOnline || sess.peerTyping || peerMessaged) {
           setStatus((prev) =>
             ([STR.en.buddyOffline, STR.bn.buddyOffline, STR.en.inviteSent, STR.bn.inviteSent] as string[]).includes(prev)
               ? "" : prev);
         }
-        if (d.session.ended) {
-          if (d.session.endReason === "time_expired") setMessages([]);
-          setScreen((prev) => (prev === "chat" ? "ended" : prev));
-        }
-      } else if (sid && !matchedEv) {
-        // Session record fully purged server-side: close locally too.
-        setScreen((prev) => (prev === "chat" ? "ended" : prev));
+        if (sess.ended && sess.endReason === "time_expired") setMessages([]);
       }
-      if (matchedEv && (!d.session || d.session.id !== matchedEv.data.sessionId)) {
+      const next = decideRestoreScreen({
+        firstSync,
+        current: screenRef.current,
+        session: sess ? { id: sess.id, ended: Boolean(sess.ended) } : null,
+        newMatchedId,
+        newEndedIds,
+        dismissedEndedId: dismissedEndedRef.current,
+        knownSessionId: sid,
+      });
+      if (firstSync && d.myRequest && (!sess || sess.ended)) {
+        // Reloaded while searching: back to the matching screen (with
+        // its cancel exit), not home and not a stale ended screen.
+        setScreen("matching");
+      } else if (next === "chat") {
+        if (newMatchedId && newMatchedId !== sid) setMessages([]);
+        setScreen("chat"); setModal(null); setStatus(""); setInviteStates({});
+      } else if (next === "ended") {
+        setInviteStates({});
+        setScreen("ended");
+      } else if (next === "home") {
+        setScreen("home");
+      }
+      if (newMatchedId && (!sess || sess.id !== newMatchedId) && !firstSync) {
         // Payload still carried the old session; fetch the new one now.
+        sessionIdRef.current = newMatchedId;
         setTimeout(() => { void syncRef.current?.(); }, 60);
       }
       if (Array.isArray(d.messages) && d.messages.length) {
         setMessages(d.messages);
-        api(`/api/sessions/${sid}/seen`, { method: "POST", body: "{}" }).catch(() => undefined);
+        if (sess && !sess.ended) {
+          api(`/api/sessions/${sess.id}/seen`, { method: "POST", body: "{}" }).catch(() => undefined);
+        }
       }
     } catch { /* transient */ }
   }, [api, loadFriends]);
@@ -1126,6 +1174,19 @@ export default function UnknownBuddiesApp() {
             </section>
           )}
 
+          {screen === "chat" && !session && (
+            <section className="screen">
+              <div className="ended">
+                <div className="big-orb">🫧</div>
+                <h2>{t.reconnecting}</h2>
+                <p>{t.chatGone}</p>
+                <button className="start-btn" onClick={() => { dismissEnded(); setScreen("home"); sync(); }}>
+                  {t.home}
+                </button>
+              </div>
+            </section>
+          )}
+
           {screen === "chat" && session && (
             <section className="screen chat-card">
               <div className="chat-header">
@@ -1405,7 +1466,7 @@ export default function UnknownBuddiesApp() {
                   <>
                     <h2>{t.discussionEndedTitle}</h2>
                     <p>{t.discussionEndedBody}</p>
-                    <button className="start-btn" onClick={() => { setModal("friends"); loadFriends(); }}>
+                    <button className="start-btn" onClick={() => { dismissEnded(); setModal("friends"); loadFriends(); }}>
                       🤝 {t.inviteAgain}
                     </button>
                   </>
@@ -1413,10 +1474,10 @@ export default function UnknownBuddiesApp() {
                   <>
                     <h2>{t.ended}</h2>
                     <p>{uiLang === "bn" ? "চ্যাটটি মুছে গেছে। আরেকজন বন্ধুর সাথে নতুন করে শুরু করুন।" : "That chat is gone, as it should be. Start fresh with another buddy."}</p>
-                    <button className="start-btn" onClick={() => startRequest()}>{t.again} →</button>
+                    <button className="start-btn" onClick={() => { dismissEnded(); startRequest(); }}>{t.again} →</button>
                   </>
                 )}
-                <button className="cancel-btn" onClick={() => setScreen("home")}>{t.home}</button>
+                <button className="cancel-btn" onClick={() => { dismissEnded(); setScreen("home"); }}>{t.home}</button>
               </div>
             </section>
           )}

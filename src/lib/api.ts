@@ -16,7 +16,7 @@ import { evaluateClaim, findMatch, type MatchCandidate } from "./matching";
 import { authorizeChannel, notifyUsers, pusherConfigured } from "./pusher";
 import { isSingleEmoji, toggleReaction } from "./reactions";
 import {
-  MAX_MESSAGES_PER_SESSION, PRESENCE_TTL_MS, REQUEST_TTL_MS, discussionRemainingMs,
+  INBOX_TTL_MS, MAX_MESSAGES_PER_SESSION, PRESENCE_TTL_MS, REQUEST_TTL_MS, discussionRemainingMs,
   expireFriendDiscussions, isDiscussionWarning, pushEvent, rateLimit,
   refreshPresenceActivity,
   type AppState, type Msg, type RequestRec, type SessionRec,
@@ -197,8 +197,16 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
   const newestActive = Object.values(state.sessions)
     .filter((x) => (x.a === me.id || x.b === me.id) && !x.endedAt)
     .sort((a, b) => b.createdAt - a.createdAt)[0];
+  // On reload the client polls with no session id. If nothing is active,
+  // still report the most recently ended session (within the inbox TTL)
+  // so the client can show the ended screen instead of replaying an old
+  // `matched` event into a blank chat with no exit.
+  const newestEnded = Object.values(state.sessions)
+    .filter((x) => (x.a === me.id || x.b === me.id) && x.endedAt &&
+      now - x.endedAt < INBOX_TTL_MS)
+    .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))[0];
   const sess = newestActive && (!requestedMine || requestedMine.endedAt || newestActive.createdAt > requestedMine.createdAt)
-    ? newestActive : requestedMine;
+    ? newestActive : (requestedMine || newestEnded);
   const messages = sess
     ? (state.messages[sess.id] || []).filter((m) => m.at > sinceMsg || sinceMsg === 0)
     : [];
