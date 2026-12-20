@@ -218,14 +218,20 @@ async function handleSync(req: Request, me: AuthedUser): Promise<Response> {
     .filter((x) => (x.a === me.id || x.b === me.id) && x.endedAt &&
       now - x.endedAt < INBOX_TTL_MS)
     .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))[0];
-  const sess = newestActive && (!requestedMine || requestedMine.endedAt || newestActive.createdAt > requestedMine.createdAt)
-    ? newestActive : (requestedMine || newestEnded);
-  const messages = sess
-    ? (state.messages[sess.id] || []).filter((m) => m.at > sinceMsg || sinceMsg === 0)
-    : [];
   const myRequest = Object.values(state.requests)
     .filter((r) => r.userId === me.id && r.status === "open")
     .sort((a, b) => b.createdAt - a.createdAt)[0];
+  // Queued again after exiting a chat: the old ended session must not be
+  // reported alongside the fresh open request, or the client adopts the
+  // dead session id and yanks the queue screen to home/ended while the
+  // request stays invisibly open (sudden chat when a buddy matches).
+  const sess = newestActive && (!requestedMine || requestedMine.endedAt || newestActive.createdAt > requestedMine.createdAt)
+    ? newestActive
+    : myRequest ? undefined
+    : (requestedMine || newestEnded);
+  const messages = sess
+    ? (state.messages[sess.id] || []).filter((m) => m.at > sinceMsg || sinceMsg === 0)
+    : [];
   return json({
     ageBand: me.ageBand,
     serverTime: Date.now(),

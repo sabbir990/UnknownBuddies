@@ -506,6 +506,7 @@ export default function UnknownBuddiesApp() {
         newEndedIds,
         dismissedEndedId: dismissedEndedRef.current,
         knownSessionId: sid,
+        hasOpenRequest: Boolean(d.myRequest),
       });
       if (firstSync && d.myRequest && (!sess || sess.ended)) {
         // Reloaded while searching: back to the matching screen (with
@@ -514,6 +515,10 @@ export default function UnknownBuddiesApp() {
       } else if (next === "chat") {
         if (newMatchedId && newMatchedId !== sid) setMessages([]);
         setScreen("chat"); setModal(null); setStatus(""); setInviteStates({});
+      } else if (next === "matching") {
+        // Queued (e.g. re-search after exiting): queue screen stays up
+        // with its cancel exit until a buddy actually matches.
+        setScreen("matching");
       } else if (next === "ended") {
         setInviteStates({});
         setScreen("ended");
@@ -692,6 +697,11 @@ export default function UnknownBuddiesApp() {
     const r = overrides?.role || role;
     const top = (overrides?.topic || (customTopic.trim() || topic)).trim();
     if (m === "kindness-wall") { openWall(); return; }
+    // Re-searching after a chat: drop the dead session completely so no
+    // poll can resurrect its ended screen over the fresh queue screen.
+    dismissEnded();
+    sessionIdRef.current = null;
+    setSession(null); setMessages([]);
     setPortal(true); setStatus("");
     try {
       await ensureIdentity();
