@@ -95,6 +95,7 @@ export function buildRelayPayload(data: FeedbackEmailData): Record<string, strin
   const payload: Record<string, string> = {
     _subject: `[UnknownBuddy] ${FEEDBACK_CATEGORY_LABELS[data.category]}`,
     _template: "table",
+    _url: "https://unknownbuddies.web.app/",
     Category: FEEDBACK_CATEGORY_LABELS[data.category],
     Message: data.message,
     "Reply email": data.replyEmail,
@@ -123,7 +124,13 @@ export async function sendFeedbackEmail(
   try {
     const res = await fetchFn(`https://formsubmit.co/ajax/${encodeURIComponent(to)}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json", Accept: "application/json",
+        // FormSubmit rejects server-side posts with no Referer ("open this
+        // page through a web server"); identify the real site origin.
+        Referer: "https://unknownbuddies.web.app/",
+        Origin: "https://unknownbuddies.web.app",
+      },
       body: JSON.stringify(buildRelayPayload(data)),
       signal: AbortSignal.timeout(8000),
     });

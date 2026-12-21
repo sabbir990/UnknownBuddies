@@ -791,7 +791,7 @@ async function handleFeedback(req: Request): Promise<Response> {
     // Stored copy in Neon + /admin is the fallback; never fail the user.
     console.error("Feedback email relay failed", row.id, relay.detail);
   }
-  return json({ ok: true, id: row.id, emailed: relay.ok });
+  return json({ ok: true, id: row.id, emailed: relay.ok, relay: relay.detail.slice(0, 200) });
 }
 
 // ------------------------------------------------------------ router
