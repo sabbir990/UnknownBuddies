@@ -8,6 +8,7 @@ import { BANGLA_GIFS, STICKERS, parseMeetLink } from "@shared/content";
 import { containsSevereAbuse, filterPersonalInfo } from "@shared/filter";
 import { boardCounts, matchingBuddies, notifyHint, requestView } from "./board";
 import { getDb } from "./db";
+import { sendFeedbackEmail, validateFeedback } from "./feedback";
 import {
   detectCountry, error, hashToken, json, newBuddyCode, newId,
   readJson, requireAuth, str, type AuthedUser,
@@ -748,6 +749,51 @@ async function handleBlock(req: Request, me: AuthedUser): Promise<Response> {
   return json({ ok: true });
 }
 
+
+// ------------------------------------------------------------ feedback
+/** Feedback / help requests: stored in Neon first (nothing lost), then
+ *  emailed to the owner via the free relay. Identity is optional — a
+ *  stuck user may not have one yet — but attached when present. */
+async function handleFeedback(req: Request): Promise<Response> {
+  const body = await readJson(req);
+  const validated = validateFeedback(body);
+  if (!validated.ok) {
+    if ("honeypot" in validated) return json({ ok: true }); // bot: pretend success
+    return error(validated.error, 422);
+  }
+  const me = await requireAuth(req).catch(() => null);
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0] || "local";
+  const allowed = await mutate((s) =>
+    rateLimit(s, `feedback-ip:${ip}`, 5, 10 * 60_000) &&
+    (!me || rateLimit(s, `feedback:${me.id}`, 5, 10 * 60_000)));
+  if (!allowed.result) {
+    return error("You've sent a few messages already — please wait a little before sending another.", 429);
+  }
+  const row = {
+    id: newId("fb_"),
+    category: validated.value.category,
+    message: validated.value.message,
+    replyEmail: validated.value.replyEmail,
+    name: validated.value.name,
+    buddyId: me?.id ?? null,
+    buddyCode: me?.code ?? null,
+    context: validated.value.context,
+    emailed: false,
+    at: Date.now(),
+  };
+  await getDb().addFeedback(row);
+  const relay = await sendFeedbackEmail({
+    ...validated.value, id: row.id, buddyCode: row.buddyCode, at: row.at,
+  });
+  if (relay.ok) {
+    await getDb().setFeedbackEmailed(row.id, true).catch(() => undefined);
+  } else {
+    // Stored copy in Neon + /admin is the fallback; never fail the user.
+    console.error("Feedback email relay failed", row.id, relay.detail);
+  }
+  return json({ ok: true, id: row.id });
+}
+
 // ------------------------------------------------------------ router
 export async function handleApi(req: Request, parts: string[]): Promise<Response> {
   const method = req.method;
@@ -769,6 +815,14 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
   }
   if (head === "wall" && method === "GET") {
     return json({ posts: await getDb().listWallPosts(50) });
+  }
+  if (head === "feedback" && method === "POST") return handleFeedback(req);
+  if (head === "admin" && arg === "feedback" && method === "GET") {
+    const secret = process.env.ADMIN_SECRET;
+    if (!secret || req.headers.get("x-admin-secret") !== secret) {
+      return error("Admin secret required.", 401);
+    }
+    return json({ feedback: await getDb().listFeedback(100) });
   }
   if (head === "admin" && arg === "reports" && method === "GET") {
     const secret = process.env.ADMIN_SECRET;

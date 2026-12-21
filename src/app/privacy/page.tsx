@@ -44,6 +44,18 @@ export default function Page() {
         tracking is enabled. If ads are enabled later, this policy will
         be updated first.
       </p>
+      <h2>Feedback and help requests</h2>
+      <p>
+        If you send feedback or ask for help through the Feedback / Need
+        help? option, your message — and the reply email only if you choose
+        to give one — goes to the owner of UnknownBuddy so they can read it
+        and reply. It is used only for support, never for ads or tracking.
+        You can also email{" "}
+        <a href="mailto:unknownbuddies.parent@gmail.com">
+          unknownbuddies.parent@gmail.com
+        </a>{" "}
+        directly.
+      </p>
       <h2>Your choices</h2>
       <p>
         You can block, report, remove friends, and clear your local identity at

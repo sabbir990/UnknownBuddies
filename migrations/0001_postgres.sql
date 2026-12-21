@@ -56,3 +56,16 @@ CREATE TABLE IF NOT EXISTS wall_replies (
   text TEXT NOT NULL,
   created_at BIGINT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  message TEXT NOT NULL,
+  reply_email TEXT,
+  name TEXT,
+  buddy_id TEXT,
+  buddy_code TEXT,
+  context TEXT,
+  emailed BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at BIGINT NOT NULL
+);

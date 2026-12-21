@@ -18,6 +18,12 @@ export interface WallPost {
   id: string; authorId: string; authorCode: string; text: string; at: number;
   replies: { id: string; authorCode: string; text: string; at: number }[];
 }
+export interface FeedbackRow {
+  id: string; category: string; message: string;
+  replyEmail: string | null; name: string | null;
+  buddyId: string | null; buddyCode: string | null;
+  context: string | null; emailed: boolean; at: number;
+}
 export interface ReportRow {
   id: string; reporterId: string; reportedId: string; reason: string;
   mode: string; topic: string; messages: unknown; at: number; status: string;
@@ -40,6 +46,9 @@ export interface Db {
   addBlock(blockerId: string, blockedId: string): Promise<void>;
   blockedPairIds(id: string): Promise<Set<string>>;
   addReport(row: ReportRow): Promise<void>;
+  addFeedback(row: FeedbackRow): Promise<void>;
+  listFeedback(limit: number): Promise<FeedbackRow[]>;
+  setFeedbackEmailed(id: string, emailed: boolean): Promise<void>;
   listReports(limit: number): Promise<ReportRow[]>;
   addWallPost(post: Omit<WallPost, "replies">): Promise<void>;
   listWallPosts(limit: number): Promise<WallPost[]>;
@@ -53,6 +62,7 @@ class MemoryDb implements Db {
   friendships = new Map<string, { a: string; b: string; mode: string; topic: string; at: number; nickA: string | null; nickB: string | null }>();
   blocks = new Set<string>();
   reports: ReportRow[] = [];
+  feedback: FeedbackRow[] = [];
   wall: WallPost[] = [];
 
   private pairKey(a: string, b: string) { return [a, b].sort().join("|"); }
@@ -108,6 +118,12 @@ class MemoryDb implements Db {
   }
   async addReport(row: ReportRow) { this.reports.push(row); }
   async listReports(limit: number) { return [...this.reports].reverse().slice(0, limit); }
+  async addFeedback(row: FeedbackRow) { this.feedback.push(row); }
+  async listFeedback(limit: number) { return [...this.feedback].reverse().slice(0, limit); }
+  async setFeedbackEmailed(id: string, emailed: boolean) {
+    const row = this.feedback.find((f) => f.id === id);
+    if (row) row.emailed = emailed;
+  }
   async addWallPost(post: Omit<WallPost, "replies">) { this.wall.unshift({ ...post, replies: [] }); }
   async listWallPosts(limit: number) { return this.wall.slice(0, limit); }
   async addWallReply(postId: string, reply: WallPost["replies"][number] & { authorId: string }) {
@@ -154,6 +170,12 @@ class PostgresDb implements Db {
             reason TEXT NOT NULL, mode TEXT NOT NULL, topic TEXT NOT NULL,
             messages JSONB NOT NULL, created_at BIGINT NOT NULL,
             status TEXT NOT NULL DEFAULT 'open')`;
+        await sql`
+          CREATE TABLE IF NOT EXISTS feedback (
+            id TEXT PRIMARY KEY, category TEXT NOT NULL, message TEXT NOT NULL,
+            reply_email TEXT, name TEXT, buddy_id TEXT, buddy_code TEXT,
+            context TEXT, emailed BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at BIGINT NOT NULL)`;
         await sql`
           CREATE TABLE IF NOT EXISTS wall_posts (
             id TEXT PRIMARY KEY, author_id TEXT NOT NULL, author_code TEXT NOT NULL,
@@ -300,6 +322,29 @@ class PostgresDb implements Db {
       reason: String(r.reason), mode: String(r.mode), topic: String(r.topic),
       messages: r.messages, at: Number(r.created_at), status: String(r.status),
     }));
+  }
+  async addFeedback(row: FeedbackRow) {
+    const sql = await this.sql();
+    await sql`INSERT INTO feedback (id, category, message, reply_email, name, buddy_id, buddy_code, context, emailed, created_at)
+      VALUES (${row.id}, ${row.category}, ${row.message}, ${row.replyEmail}, ${row.name},
+              ${row.buddyId}, ${row.buddyCode}, ${row.context}, ${row.emailed}, ${row.at})`;
+  }
+  async listFeedback(limit: number): Promise<FeedbackRow[]> {
+    const sql = await this.sql();
+    const rows = await sql`SELECT * FROM feedback ORDER BY created_at DESC LIMIT ${limit}`;
+    return (rows as Record<string, unknown>[]).map((r) => ({
+      id: String(r.id), category: String(r.category), message: String(r.message),
+      replyEmail: r.reply_email ? String(r.reply_email) : null,
+      name: r.name ? String(r.name) : null,
+      buddyId: r.buddy_id ? String(r.buddy_id) : null,
+      buddyCode: r.buddy_code ? String(r.buddy_code) : null,
+      context: r.context ? String(r.context) : null,
+      emailed: Boolean(r.emailed), at: Number(r.created_at),
+    }));
+  }
+  async setFeedbackEmailed(id: string, emailed: boolean) {
+    const sql = await this.sql();
+    await sql`UPDATE feedback SET emailed = ${emailed} WHERE id = ${id}`;
   }
   async addWallPost(post: Omit<WallPost, "replies">) {
     const sql = await this.sql();

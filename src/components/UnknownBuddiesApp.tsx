@@ -144,6 +144,23 @@ const STR = {
     friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. A Friend's Discussion stays open for 30 minutes, then closes and its messages are deleted. If you clear this browser's site data, you lose access to that identity and its friends list. In incognito/private browsing, friends work during that session but are gone when the private window closes, because the anonymous identity is wiped.",
     banglaGifs: "Bangla movie and drama clips",
     reactTitle: "React with any emoji", searchEmoji: "Search emoji…", showMore: "Show more",
+    feedbackBtn: "Feedback / Need help?",
+    feedbackTitle: "Feedback / Need help?",
+    feedbackIntro: "Stuck, found a bug, or something is unclear? Tell us here — a real person (the maker of UnknownBuddy) reads every message and can help you.",
+    feedbackCatBug: "Bug — something is broken",
+    feedbackCatStuck: "I'm stuck — I can't do something",
+    feedbackCatQuestion: "Question — I need clarification",
+    feedbackCatSuggestion: "Suggestion / feedback",
+    feedbackMessage: "Your message",
+    feedbackMessagePh: "What happened? What were you trying to do?",
+    feedbackName: "Your name (optional)",
+    feedbackEmail: "Reply email (optional — only used to reply to you)",
+    feedbackSend: "Send to the UnknownBuddy team",
+    feedbackSending: "Sending…",
+    feedbackThanksTitle: "Thank you, buddy!",
+    feedbackThanksBody: "Your message was received. If you left a reply email, we'll write back there. You can keep using UnknownBuddy meanwhile.",
+    feedbackError: "That didn't go through. Please try again, or email us directly:",
+    feedbackDirect: "Or email us directly:",
   },
   bn: {
     online: "জন অন্য বন্ধু অনলাইনে", listed: "আপনি তালিকায় আছেন", tagline: "বন্ধুর সাহায্যে বন্ধু — অজ্ঞাতভাবে।",
@@ -218,6 +235,23 @@ const STR = {
     friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। বন্ধুর আলোচনা ৩০ মিনিট খোলা থাকে, তারপর বন্ধ হয়ে বার্তাগুলো মুছে যায়। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন। ইনকগনিটো/প্রাইভেট ব্রাউজিংয়ে সেই সেশনে বন্ধু কাজ করবে, কিন্তু প্রাইভেট উইন্ডো বন্ধ করলেই অজ্ঞাত পরিচয় মুছে যাওয়ায় বন্ধু তালিকাও থাকবে না।",
     banglaGifs: "বাংলা সিনেমা ও নাটকের ক্লিপ",
     reactTitle: "যেকোনো ইমোজি দিয়ে রিঅ্যাক্ট করুন", searchEmoji: "ইমোজি খুঁজুন…", showMore: "আরও দেখুন",
+    feedbackBtn: "মতামত / সাহায্য দরকার?",
+    feedbackTitle: "মতামত / সাহায্য দরকার?",
+    feedbackIntro: "কোথাও আটকে গেছেন, কোনো সমস্যা (বাগ) পেয়েছেন, নাকি কিছু বুঝতে পারছেন না? এখানে লিখুন — একজন সত্যিকারের মানুষ (UnknownBuddy-র নির্মাতা) প্রতিটি বার্তা পড়েন এবং আপনাকে সাহায্য করতে পারবেন।",
+    feedbackCatBug: "সমস্যা — কিছু কাজ করছে না",
+    feedbackCatStuck: "আটকে গেছি — কিছু করতে পারছি না",
+    feedbackCatQuestion: "প্রশ্ন — বুঝিয়ে বলা দরকার",
+    feedbackCatSuggestion: "পরামর্শ / মতামত",
+    feedbackMessage: "আপনার বার্তা",
+    feedbackMessagePh: "কী হয়েছে? আপনি কী করতে চাইছিলেন?",
+    feedbackName: "আপনার নাম (ঐচ্ছিক)",
+    feedbackEmail: "উত্তরের ইমেইল (ঐচ্ছিক — শুধু উত্তর দেওয়ার জন্য)",
+    feedbackSend: "UnknownBuddy দলকে পাঠান",
+    feedbackSending: "পাঠানো হচ্ছে…",
+    feedbackThanksTitle: "ধন্যবাদ, বন্ধু!",
+    feedbackThanksBody: "আপনার বার্তা পেয়েছি। উত্তরের ইমেইল দিয়ে থাকলে সেখানেই উত্তর দেব। এর মধ্যে UnknownBuddy ব্যবহার চালিয়ে যেতে পারেন।",
+    feedbackError: "পাঠানো যায়নি। আবার চেষ্টা করুন, অথবা সরাসরি ইমেইল করুন:",
+    feedbackDirect: "অথবা সরাসরি ইমেইল করুন:",
   },
 } as const;
 
@@ -276,6 +310,14 @@ export default function UnknownBuddiesApp() {
   const [meetLink, setMeetLink] = useState("");
   const [meetError, setMeetError] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackCat, setFeedbackCat] = useState("stuck");
+  const [feedbackMsg, setFeedbackMsg] = useState("");
+  const [feedbackName, setFeedbackName] = useState("");
+  const [feedbackEmail, setFeedbackEmail] = useState("");
+  const [feedbackHoneypot, setFeedbackHoneypot] = useState("");
+  const [feedbackState, setFeedbackState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [feedbackError, setFeedbackError] = useState("");
   const [friends, setFriends] = useState<Friend[]>([]);
   const [inviteFrom, setInviteFrom] = useState<{ fromId: string; fromCode: string } | null>(null);
   const [inviteStates, setInviteStates] = useState<Record<string, "inviting" | "sent">>({});
@@ -792,7 +834,7 @@ export default function UnknownBuddiesApp() {
   // Esc closes tray / modals.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setTray(null); setModal(null); setMeetOpen(false); setReportOpen(false); setReactFor(null); }
+      if (e.key === "Escape") { setTray(null); setModal(null); setMeetOpen(false); setReportOpen(false); setReactFor(null); setFeedbackOpen(false); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1086,6 +1128,34 @@ export default function UnknownBuddiesApp() {
       : <><Icon name="moon" size={13} /> {t.later}</>;
 
   // ---------------------------------------------------------- render
+  const openFeedback = () => { setFeedbackState("idle"); setFeedbackError(""); setFeedbackOpen(true); };
+  const submitFeedback = async () => {
+    setFeedbackState("sending"); setFeedbackError("");
+    try {
+      const idn = identityRef.current;
+      const res = await fetch(apiUrl("/api/feedback"), {
+        method: "POST",
+        signal: AbortSignal.timeout(20_000),
+        headers: {
+          "Content-Type": "application/json",
+          ...(idn ? { Authorization: `Bearer ${idn.token}` } : {}),
+        },
+        body: JSON.stringify({
+          category: feedbackCat, message: feedbackMsg.trim(),
+          name: feedbackName.trim(), replyEmail: feedbackEmail.trim(),
+          website: feedbackHoneypot,
+          context: `screen=${screen} lang=${uiLang} theme=${theme} page=${window.location.pathname}`,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || t.feedbackError);
+      setFeedbackState("sent"); setFeedbackMsg("");
+    } catch (err) {
+      setFeedbackState("error");
+      setFeedbackError(err instanceof Error && err.message ? err.message : t.feedbackError);
+    }
+  };
+
   const tourItems = uiLang === "bn"
     ? ["কে অনলাইনে দেখুন","আমার দক্ষতা লিখুন","মোড বাছুন","বয়স ও নিয়ম","ম্যাচ পান","অনুরোধ নিন","সেশন চালান","দয়ার দেয়াল","বড় ইমোজি","GIF পাঠান","Meet কল","বন্ধু যোগ করুন"]
     : ["See who's online","List my skills","Pick a mode","Age & rules","Get matched","Claim a request","Run a session","Kindness Wall","Big emoji pop","Send a GIF","Meet call","Add a friend"];
@@ -1190,6 +1260,9 @@ export default function UnknownBuddiesApp() {
             </div>
             <span className="proto-badge">14+</span>
             <div className="spacer" />
+            <button className="feedback-btn" aria-label={t.feedbackBtn} title={t.feedbackBtn} onClick={openFeedback}>
+              <Icon name="hand" size={16} anim="nudge" /> <span>{t.feedbackBtn}</span>
+            </button>
             <button className="icon-btn" aria-label={t.myFriends}
               onClick={() => { setModal("friends"); loadFriends(); }}>
               <Icon name="users" size={20} anim="nudge" />{friends.length > 0 && <span className="friends-badge">{friends.length}</span>}
@@ -1343,6 +1416,12 @@ export default function UnknownBuddiesApp() {
                   <span><Icon name="message" size={14} /> {uiLang === "bn" ? "সেশন অস্থায়ী" : "Sessions are temporary"}</span>
                 </div>
                 {identity && <p className="muted small">Your anonymous code: <code>{identity.code}</code></p>}
+                <button className="feedback-card" onClick={openFeedback}>
+                  <span className="tile-icon ti-feedback"><Icon name="hand" size={22} anim="nudge" /></span>
+                  <span><span className="tile-title">{t.feedbackTitle}</span>
+                  <span className="tile-meta">{t.feedbackIntro}</span></span>
+                  <span className="chev"><Icon name="chevron" size={18} /></span>
+                </button>
                 <nav className="legal-links">
                   <a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/safety">Safety</a>
                 </nav>
@@ -2152,6 +2231,60 @@ export default function UnknownBuddiesApp() {
                     setStatus(err instanceof Error ? err.message : "Age confirmation failed.");
                   }
                 }}>{t.continueBtn} <Icon name="arrowRight" size={16} /></button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {feedbackOpen && (
+        <div className="modal-backdrop" onClick={() => setFeedbackOpen(false)}>
+          <div className="modal feedback-modal" role="dialog" aria-modal="true" aria-label={t.feedbackTitle}
+            onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-grab" aria-hidden="true" />
+            <div className="modal-top"><h3><Icon name="hand" size={19} /> {t.feedbackTitle}</h3>
+              <button className="modal-close" aria-label={t.close} onClick={() => setFeedbackOpen(false)}><Icon name="close" size={18} /></button></div>
+            {feedbackState === "sent" ? (
+              <div className="feedback-thanks">
+                <span className="feedback-thanks-icon"><Icon name="check" size={26} /></span>
+                <h4>{t.feedbackThanksTitle}</h4>
+                <p>{t.feedbackThanksBody}</p>
+                <button className="start-btn" onClick={() => setFeedbackOpen(false)}>{t.done}</button>
+              </div>
+            ) : (
+              <>
+                <p className="feedback-intro">{t.feedbackIntro}</p>
+                <div className="feedback-cats" role="radiogroup" aria-label={t.feedbackTitle}>
+                  {([["bug", t.feedbackCatBug], ["stuck", t.feedbackCatStuck],
+                     ["question", t.feedbackCatQuestion], ["suggestion", t.feedbackCatSuggestion]] as const).map(([id, label]) => (
+                    <button key={id} role="radio" aria-checked={feedbackCat === id}
+                      className={`chip ${feedbackCat === id ? "selected" : ""}`}
+                      onClick={() => setFeedbackCat(id)}>{label}</button>
+                  ))}
+                </div>
+                <label className="feedback-label" htmlFor="fb-message">{t.feedbackMessage}</label>
+                <textarea id="fb-message" className="feedback-textarea" value={feedbackMsg}
+                  onChange={(e) => setFeedbackMsg(e.target.value)} placeholder={t.feedbackMessagePh}
+                  maxLength={2000} rows={5} />
+                <label className="feedback-label" htmlFor="fb-name">{t.feedbackName}</label>
+                <input id="fb-name" value={feedbackName} onChange={(e) => setFeedbackName(e.target.value)} maxLength={80} />
+                <label className="feedback-label" htmlFor="fb-email">{t.feedbackEmail}</label>
+                <input id="fb-email" type="email" value={feedbackEmail}
+                  onChange={(e) => setFeedbackEmail(e.target.value)} maxLength={254}
+                  placeholder="you@example.com" autoComplete="email" />
+                <input className="feedback-honeypot" tabIndex={-1} autoComplete="off" aria-hidden="true"
+                  value={feedbackHoneypot} onChange={(e) => setFeedbackHoneypot(e.target.value)} />
+                {feedbackState === "error" && (
+                  <p className="feedback-error" role="alert">{feedbackError}{" "}
+                    <a href="mailto:unknownbuddies.parent@gmail.com">unknownbuddies.parent@gmail.com</a></p>
+                )}
+                <button className="start-btn" disabled={feedbackState === "sending" || feedbackMsg.trim().length < 3}
+                  onClick={submitFeedback}>
+                  {feedbackState === "sending" ? <><Spinner /> {t.feedbackSending}</>
+                    : <><Icon name="send" size={17} /> {t.feedbackSend}</>}
+                </button>
+                <p className="feedback-direct">{t.feedbackDirect}{" "}
+                  <a href="mailto:unknownbuddies.parent@gmail.com">unknownbuddies.parent@gmail.com</a></p>
+              </>
             )}
           </div>
         </div>
