@@ -47,9 +47,9 @@ export default function Page() {
       <h2>Feedback and help requests</h2>
       <p>
         If you send feedback or ask for help through the Feedback / Need
-        help? option, your message — and the reply email only if you choose
-        to give one — goes to the owner of UnknownBuddy so they can read it
-        and reply. It is used only for support, never for ads or tracking.
+        help? option, your name, email address and message go to the owner
+        of UnknownBuddy so they know who wrote and can reply and guide you.
+        Name and email are required for that reason. It is used only for support, never for ads or tracking.
         You can also email{" "}
         <a href="mailto:unknownbuddies.parent@gmail.com">
           unknownbuddies.parent@gmail.com

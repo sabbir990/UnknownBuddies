@@ -153,14 +153,17 @@ const STR = {
     feedbackCatSuggestion: "Suggestion / feedback",
     feedbackMessage: "Your message",
     feedbackMessagePh: "What happened? What were you trying to do?",
-    feedbackName: "Your name (optional)",
-    feedbackEmail: "Reply email (optional — only used to reply to you)",
+    feedbackName: "Your name (required)",
+    feedbackEmail: "Your email (required — so we can reply and guide you)",
     feedbackSend: "Send to the UnknownBuddy team",
     feedbackSending: "Sending…",
     feedbackThanksTitle: "Thank you, buddy!",
-    feedbackThanksBody: "Your message was received. If you left a reply email, we'll write back there. You can keep using UnknownBuddy meanwhile.",
+    feedbackThanksBody: "Your message was received. We'll reply to your email. You can keep using UnknownBuddy meanwhile.",
     feedbackError: "That didn't go through. Please try again, or email us directly:",
     feedbackDirect: "Or email us directly:",
+    feedbackNeedName: "Please write your name so we know who to help.",
+    feedbackNeedEmail: "Please write a correct email so we can reply and guide you.",
+    feedbackNeedMessage: "Please write your message first.",
   },
   bn: {
     online: "জন অন্য বন্ধু অনলাইনে", listed: "আপনি তালিকায় আছেন", tagline: "বন্ধুর সাহায্যে বন্ধু — অজ্ঞাতভাবে।",
@@ -244,14 +247,17 @@ const STR = {
     feedbackCatSuggestion: "পরামর্শ / মতামত",
     feedbackMessage: "আপনার বার্তা",
     feedbackMessagePh: "কী হয়েছে? আপনি কী করতে চাইছিলেন?",
-    feedbackName: "আপনার নাম (ঐচ্ছিক)",
-    feedbackEmail: "উত্তরের ইমেইল (ঐচ্ছিক — শুধু উত্তর দেওয়ার জন্য)",
+    feedbackName: "আপনার নাম (অবশ্যই দিতে হবে)",
+    feedbackEmail: "আপনার ইমেইল (অবশ্যই দিতে হবে — উত্তর ও সাহায্যের জন্য)",
     feedbackSend: "UnknownBuddy দলকে পাঠান",
     feedbackSending: "পাঠানো হচ্ছে…",
     feedbackThanksTitle: "ধন্যবাদ, বন্ধু!",
-    feedbackThanksBody: "আপনার বার্তা পেয়েছি। উত্তরের ইমেইল দিয়ে থাকলে সেখানেই উত্তর দেব। এর মধ্যে UnknownBuddy ব্যবহার চালিয়ে যেতে পারেন।",
+    feedbackThanksBody: "আপনার বার্তা পেয়েছি। আপনার ইমেইলেই উত্তর দেব। এর মধ্যে UnknownBuddy ব্যবহার চালিয়ে যেতে পারেন।",
     feedbackError: "পাঠানো যায়নি। আবার চেষ্টা করুন, অথবা সরাসরি ইমেইল করুন:",
     feedbackDirect: "অথবা সরাসরি ইমেইল করুন:",
+    feedbackNeedName: "আপনার নাম লিখুন, যাতে বুঝতে পারি কাকে সাহায্য করব।",
+    feedbackNeedEmail: "সঠিক ইমেইল লিখুন, যাতে উত্তর দিয়ে সাহায্য করতে পারি।",
+    feedbackNeedMessage: "আগে আপনার বার্তাটি লিখুন।",
   },
 } as const;
 
@@ -318,6 +324,7 @@ export default function UnknownBuddiesApp() {
   const [feedbackHoneypot, setFeedbackHoneypot] = useState("");
   const [feedbackState, setFeedbackState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [feedbackError, setFeedbackError] = useState("");
+  const [feedbackTried, setFeedbackTried] = useState(false);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [inviteFrom, setInviteFrom] = useState<{ fromId: string; fromCode: string } | null>(null);
   const [inviteStates, setInviteStates] = useState<Record<string, "inviting" | "sent">>({});
@@ -1128,8 +1135,11 @@ export default function UnknownBuddiesApp() {
       : <><Icon name="moon" size={13} /> {t.later}</>;
 
   // ---------------------------------------------------------- render
-  const openFeedback = () => { setFeedbackState("idle"); setFeedbackError(""); setFeedbackOpen(true); };
+  const openFeedback = () => { setFeedbackState("idle"); setFeedbackError(""); setFeedbackTried(false); setFeedbackOpen(true); };
   const submitFeedback = async () => {
+    setFeedbackTried(true);
+    if (feedbackMsg.trim().length < 3 || feedbackName.trim().length < 2 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(feedbackEmail.trim())) return;
     setFeedbackState("sending"); setFeedbackError("");
     try {
       const idn = identityRef.current;
@@ -1260,9 +1270,6 @@ export default function UnknownBuddiesApp() {
             </div>
             <span className="proto-badge">14+</span>
             <div className="spacer" />
-            <button className="feedback-btn" aria-label={t.feedbackBtn} title={t.feedbackBtn} onClick={openFeedback}>
-              <Icon name="hand" size={16} anim="nudge" /> <span>{t.feedbackBtn}</span>
-            </button>
             <button className="icon-btn" aria-label={t.myFriends}
               onClick={() => { setModal("friends"); loadFriends(); }}>
               <Icon name="users" size={20} anim="nudge" />{friends.length > 0 && <span className="friends-badge">{friends.length}</span>}
@@ -1282,6 +1289,11 @@ export default function UnknownBuddiesApp() {
               {reducedMotion ? <Icon name="play" size={18} /> : <Icon name="activity" size={18} anim="pulse" />}
             </button>
           </header>
+          <button className="feedback-strip" onClick={openFeedback}>
+            <Icon name="hand" size={17} anim="nudge" />
+            <span><strong>{t.feedbackBtn}</strong> <span className="feedback-strip-sub">{t.feedbackIntro}</span></span>
+            <span className="chev"><Icon name="chevron" size={17} /></span>
+          </button>
 
           {screen === "home" && (
             <section className="screen">
@@ -2262,22 +2274,24 @@ export default function UnknownBuddiesApp() {
                   ))}
                 </div>
                 <label className="feedback-label" htmlFor="fb-message">{t.feedbackMessage}</label>
-                <textarea id="fb-message" className="feedback-textarea" value={feedbackMsg}
+                <textarea id="fb-message" required aria-required="true" className="feedback-textarea" value={feedbackMsg}
                   onChange={(e) => setFeedbackMsg(e.target.value)} placeholder={t.feedbackMessagePh}
                   maxLength={2000} rows={5} />
                 <label className="feedback-label" htmlFor="fb-name">{t.feedbackName}</label>
-                <input id="fb-name" value={feedbackName} onChange={(e) => setFeedbackName(e.target.value)} maxLength={80} />
+                <input id="fb-name" required aria-required="true" autoComplete="name" value={feedbackName} onChange={(e) => setFeedbackName(e.target.value)} maxLength={80} />
+                {feedbackTried && feedbackName.trim().length < 2 && <p className="feedback-field-error" role="alert">{t.feedbackNeedName}</p>}
                 <label className="feedback-label" htmlFor="fb-email">{t.feedbackEmail}</label>
-                <input id="fb-email" type="email" value={feedbackEmail}
+                <input id="fb-email" type="email" required aria-required="true" value={feedbackEmail}
                   onChange={(e) => setFeedbackEmail(e.target.value)} maxLength={254}
                   placeholder="you@example.com" autoComplete="email" />
+                {feedbackTried && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(feedbackEmail.trim()) && <p className="feedback-field-error" role="alert">{t.feedbackNeedEmail}</p>}
                 <input className="feedback-honeypot" tabIndex={-1} autoComplete="off" aria-hidden="true"
                   value={feedbackHoneypot} onChange={(e) => setFeedbackHoneypot(e.target.value)} />
                 {feedbackState === "error" && (
                   <p className="feedback-error" role="alert">{feedbackError}{" "}
                     <a href="mailto:unknownbuddies.parent@gmail.com">unknownbuddies.parent@gmail.com</a></p>
                 )}
-                <button className="start-btn" disabled={feedbackState === "sending" || feedbackMsg.trim().length < 3}
+                <button className="start-btn" disabled={feedbackState === "sending"}
                   onClick={submitFeedback}>
                   {feedbackState === "sending" ? <><Spinner /> {t.feedbackSending}</>
                     : <><Icon name="send" size={17} /> {t.feedbackSend}</>}

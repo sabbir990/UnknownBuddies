@@ -19,23 +19,21 @@ describe("feedback validation", () => {
     }
   });
 
-  it("reply email and name are optional", () => {
-    const r = validateFeedback({ category: "stuck", message: "I cannot find my friend." });
-    expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(r.value.replyEmail).toBeNull();
-      expect(r.value.name).toBeNull();
-    }
+  it("name and email are required", () => {
+    expect(validateFeedback({ category: "stuck", message: "I cannot find my friend." }).ok).toBe(false);
+    expect(validateFeedback({ category: "stuck", message: "I cannot find my friend.", name: "Test Buddy" }).ok).toBe(false);
+    expect(validateFeedback({ category: "stuck", message: "I cannot find my friend.", replyEmail: "buddy@example.com" }).ok).toBe(false);
+    expect(validateFeedback({ category: "stuck", message: "I cannot find my friend.", name: " ", replyEmail: "buddy@example.com" }).ok).toBe(false);
   });
 
   it("rejects bad category, short message, bad email", () => {
     expect(validateFeedback({ category: "spam", message: "hello there" }).ok).toBe(false);
     expect(validateFeedback({ category: "bug", message: "hi" }).ok).toBe(false);
-    expect(validateFeedback({ category: "bug", message: "hello there", replyEmail: "nope" }).ok).toBe(false);
+    expect(validateFeedback({ category: "bug", message: "hello there", name: "Test Buddy", replyEmail: "nope" }).ok).toBe(false);
   });
 
   it("caps message length", () => {
-    const r = validateFeedback({ category: "suggestion", message: "x".repeat(5000) });
+    const r = validateFeedback({ category: "suggestion", message: "x".repeat(5000), name: "Test Buddy", replyEmail: "buddy@example.com" });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value.message.length).toBe(2000);
   });
@@ -57,7 +55,7 @@ describe("feedback email relay", () => {
   it("payload carries category, message, reply-to, buddy code, context", () => {
     const payload = buildRelayPayload({
       category: "question", message: "How do friends work?",
-      replyEmail: "a@b.com", name: null, context: "screen=home lang=bn theme=umbrella",
+      replyEmail: "a@b.com", name: "Test Buddy", context: "screen=home lang=bn theme=umbrella",
       id: "fb_test", buddyCode: "river-123", at: 0,
     });
     expect(payload._subject).toContain("UnknownBuddy");
@@ -139,11 +137,32 @@ describe("feedback API", () => {
     try {
       let last = 0;
       for (let i = 0; i < 7; i++) {
-        last = (await post({ category: "suggestion", message: `idea number ${i}` }, "10.9.9.9")).status;
+        last = (await post({ ...valid, category: "suggestion", message: `idea number ${i}` }, "10.9.9.9")).status;
       }
       expect(last).toBe(429);
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+describe("feedback UI guards", () => {
+  it("no optional wording, strip placement, no header button", async () => {
+    const fs = await import("node:fs");
+    const app = fs.readFileSync("src/components/UnknownBuddiesApp.tsx", "utf8");
+    const css = fs.readFileSync("src/app/globals.css", "utf8");
+    expect(app).not.toContain("Your name (optional)");
+    expect(app).not.toContain("feedback-btn");
+    expect(app).toContain("feedback-strip");
+    expect(css).toContain("overflow-x: hidden");
+    expect(css).not.toContain(".feedback-modal input, .feedback-modal textarea { width: 100%");
+  });
+  it("API rejects missing name/email with 422", async () => {
+    const post = (body: unknown) => handleApi(new Request("http://x/api/feedback", {
+      method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "10.7.7.7" },
+      body: JSON.stringify(body),
+    }), ["feedback"]);
+    expect((await post({ category: "bug", message: "broken thing here" })).status).toBe(422);
+    expect((await post({ category: "bug", message: "broken thing here", name: "Test Buddy" })).status).toBe(422);
   });
 });

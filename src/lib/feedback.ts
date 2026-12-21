@@ -28,8 +28,8 @@ export const DEFAULT_FEEDBACK_EMAIL = "unknownbuddies.parent@gmail.com";
 export interface FeedbackInput {
   category: FeedbackCategory;
   message: string;
-  replyEmail: string | null;
-  name: string | null;
+  replyEmail: string;
+  name: string;
   context: string | null;
 }
 
@@ -56,17 +56,24 @@ export function validateFeedback(body: Record<string, unknown>): FeedbackValidat
   if (message.length < 3) {
     return { ok: false, error: "Write a little more so we can help you." };
   }
+  const name = clean(body.name, 80);
+  if (name.length < 2) {
+    return { ok: false, error: "Please write your name so we know who to help." };
+  }
   const replyEmail = clean(body.replyEmail, 254);
-  if (replyEmail && !EMAIL_RE.test(replyEmail)) {
-    return { ok: false, error: "That reply email doesn't look right — check it or leave it empty." };
+  if (!replyEmail) {
+    return { ok: false, error: "Please write your email so we can reply and guide you." };
+  }
+  if (!EMAIL_RE.test(replyEmail)) {
+    return { ok: false, error: "That email doesn't look right — please check it." };
   }
   return {
     ok: true,
     value: {
       category,
       message,
-      replyEmail: replyEmail || null,
-      name: clean(body.name, 80) || null,
+      replyEmail,
+      name,
       context: clean(body.context, 300) || null,
     },
   };
@@ -90,14 +97,14 @@ export function buildRelayPayload(data: FeedbackEmailData): Record<string, strin
     _template: "table",
     Category: FEEDBACK_CATEGORY_LABELS[data.category],
     Message: data.message,
-    "Reply email": data.replyEmail || "(not given — they stayed anonymous)",
-    Name: data.name || "(not given)",
+    "Reply email": data.replyEmail,
+    Name: data.name,
     "Buddy code": data.buddyCode || "(no identity yet)",
     Context: data.context || "(not sent)",
     "Submitted at": new Date(data.at).toISOString(),
     "Feedback ID": data.id,
   };
-  if (data.replyEmail) payload._replyto = data.replyEmail;
+  payload._replyto = data.replyEmail;
   return payload;
 }
 
@@ -121,7 +128,9 @@ export async function sendFeedbackEmail(
       signal: AbortSignal.timeout(8000),
     });
     const text = (await res.text().catch(() => "")).slice(0, 300);
-    return { ok: res.ok, detail: `HTTP ${res.status} ${text}`.trim() };
+    let relayOk = res.ok;
+    try { const j = JSON.parse(text); if (j && (j.success === false || j.success === "false")) relayOk = false; } catch { /* non-JSON body: HTTP status decides */ }
+    return { ok: relayOk, detail: `HTTP ${res.status} ${text}`.trim() };
   } catch (err) {
     return { ok: false, detail: err instanceof Error ? err.message : "relay error" };
   }
