@@ -1159,6 +1159,25 @@ export default function UnknownBuddiesApp() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || t.feedbackError);
+      // FormSubmit blocks datacenter/server IPs (403 challenge), so the
+      // email relay also runs from the user's real browser. The stored
+      // copy above is the source of truth either way.
+      if (!data.emailed) {
+        await fetch("https://formsubmit.co/ajax/unknownbuddies.parent%40gmail.com", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          signal: AbortSignal.timeout(10_000),
+          body: JSON.stringify({
+            _subject: `[UnknownBuddy] Feedback (${feedbackCat})`,
+            _template: "table", _url: window.location.href,
+            _replyto: feedbackEmail.trim(),
+            Category: feedbackCat, Message: feedbackMsg.trim(),
+            Name: feedbackName.trim(), "Reply email": feedbackEmail.trim(),
+            "Feedback ID": data.id || "",
+            Context: `screen=${screen} lang=${uiLang} theme=${theme}`,
+          }),
+        }).catch(() => undefined);
+      }
       setFeedbackState("sent"); setFeedbackMsg("");
     } catch (err) {
       setFeedbackState("error");
