@@ -40,9 +40,9 @@ export default function Page() {
       </p>
       <h2>Ads</h2>
       <p>
-        Sample ad spaces may be shown. No real ad network or cross-site
-        tracking is enabled in this build. If ads are enabled later, this
-        policy will be updated first.
+        No ads are shown in this build. No ad network or cross-site
+        tracking is enabled. If ads are enabled later, this policy will
+        be updated first.
       </p>
       <h2>Your choices</h2>
       <p>

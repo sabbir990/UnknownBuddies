@@ -12,6 +12,7 @@ import {
 } from "@/lib/identity-client";
 import type { EmojiGroup } from "@shared/emoji-data";
 import { decideRestoreScreen } from "@/lib/restore";
+import { ADS_ENABLED } from "@/lib/ads";
 import {
   deriveSyncActivity, heartbeatIntervalMs, jitteredIntervalMs, syncIntervalMs,
 } from "@/lib/polling";
@@ -1121,7 +1122,8 @@ export default function UnknownBuddiesApp() {
         })}
       </div>
 
-      <div className={`layout ${inChatFlow ? "focused" : ""}`}>
+      <div className={`layout ${inChatFlow ? "focused" : ""} ${ADS_ENABLED ? "ads-on" : "ads-off"}`}>
+        {ADS_ENABLED && (
         <aside className="ad-rail ad-left" aria-label={t.sampleAd}>
           <div className="sample-ad ad-food">
             <span className="sample-label">{t.sampleAd}</span>
@@ -1137,6 +1139,7 @@ export default function UnknownBuddiesApp() {
             <div className="ad-foot">SnackDash · Sample creative</div>
           </div>
         </aside>
+        )}
 
         <aside className="rail" aria-hidden={inChatFlow}>
           <div className="brandline">
@@ -1774,6 +1777,7 @@ export default function UnknownBuddiesApp() {
           )}
         </main>
 
+        {ADS_ENABLED && (
         <aside className="ad-rail ad-right" aria-label={t.sampleAd}>
           <div className="sample-ad ad-tech">
             <span className="sample-label">{t.sampleAd}</span>
@@ -1800,6 +1804,7 @@ export default function UnknownBuddiesApp() {
             <div className="ad-foot">EchoBeat · Sample creative</div>
           </div>
         </aside>
+        )}
       </div>
 
       {/* ------------------------------------------------ modals */}
