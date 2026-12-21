@@ -14,19 +14,19 @@ const hind = Hind_Siliguri({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://unknownbuddies.vercel.app"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://unknownbuddies.vercel.app"),
   title: "UnknownBuddy — Buddies helping buddies",
   description:
     "Buddies helping buddies: Help Exchange, Study Together, Skill Swap, Mock Interview and a public Kindness Wall. 14+ public modes, 18+ private 1-to-1. No signup, temporary chats.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
   },
   openGraph: {
     title: "UnknownBuddy — Buddies helping buddies",
     description: "One umbrella, two buddies: anonymous help exchange, study, skill swap and kindness.",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "UnknownBuddy Umbrella Shelter logo" }],
+    images: [{ url: "https://unknownbuddies.vercel.app/opengraph-image", width: 1200, height: 630, alt: "UnknownBuddy Umbrella Shelter logo" }],
   },
 };
 

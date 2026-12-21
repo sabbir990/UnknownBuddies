@@ -10,3 +10,4 @@ tsconfig.tsbuildinfo
 .vercel/
 
 .parity/
+.firebase-stash/

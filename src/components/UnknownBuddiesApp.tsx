@@ -15,10 +15,16 @@ import { decideRestoreScreen } from "@/lib/restore";
 import { ADS_ENABLED } from "@/lib/ads";
 import { BrandMark, Icon, ModeIcon } from "@/components/icons";
 
+
 const Spinner = () => <Icon name="loader" size={16} anim="spin" />;
 import {
   deriveSyncActivity, heartbeatIntervalMs, jitteredIntervalMs, syncIntervalMs,
 } from "@/lib/polling";
+
+// On Firebase Hosting (unknownbuddies.web.app) the static front-end calls
+// the API on Vercel cross-origin; on Vercel itself API_BASE is empty.
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || "").replace(/\/$/, "");
+const apiUrl = (path: string) => `${API_BASE}${path}`;
 
 const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "😡", "👍", "👎", "🔥", "🎉", "🙏"];
 
@@ -360,7 +366,7 @@ export default function UnknownBuddiesApp() {
       dismissedEndedRef.current = localStorage.getItem("ub_dismissed_ended");
     } catch { /* fresh start */ }
     const stored = identityRef.current;
-    fetch("/api/public", stored ? { headers: { Authorization: `Bearer ${stored.token}` } } : undefined)
+    fetch(apiUrl("/api/public"), stored ? { headers: { Authorization: `Bearer ${stored.token}` } } : undefined)
       .then((r) => r.json()).then((d) => {
         setOnline(d.online); if (typeof d.helpersOnline === "number") setHelpersOnline(d.helpersOnline); if (typeof d.waiting === "number") setWaitingPeople(d.waiting); setBoard(d.board || []); setModeWaiting(d.modeWaiting || {});
         setQueueCounts(d.queueCounts || {});
@@ -373,7 +379,7 @@ export default function UnknownBuddiesApp() {
   const createIdentity = useCallback(async (band?: AgeBand): Promise<Identity> => {
     const useBand = band || ageBandRef.current;
     if (!useBand || !rulesRef.current) throw new Error(SESSION_START_ERROR);
-    const res = await fetch("/api/identity", {
+    const res = await fetch(apiUrl("/api/identity"), {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ageBand: useBand, rulesConfirmed: true }),
     });
@@ -396,7 +402,7 @@ export default function UnknownBuddiesApp() {
         await ensureIdentity();
       }
       const idn = identityRef.current;
-      const res = await fetch(path, {
+      const res = await fetch(apiUrl(path), {
         ...init,
         // A hung request must not leave a button dead forever.
         signal: init.signal ?? AbortSignal.timeout(15_000),
@@ -698,7 +704,7 @@ export default function UnknownBuddiesApp() {
     const onPageHide = () => {
       const idn = identityRef.current;
       if (!idn) return;
-      fetch("/api/presence/offline", {
+      fetch(apiUrl("/api/presence/offline"), {
         method: "POST", keepalive: true,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${idn.token}` },
         body: JSON.stringify({ tabId: tabIdRef.current }),
@@ -747,7 +753,7 @@ export default function UnknownBuddiesApp() {
       if (cancelled) return;
       const client = new Pusher(key, {
         cluster,
-        authEndpoint: "/api/pusher/auth",
+        authEndpoint: apiUrl("/api/pusher/auth"),
         auth: { headers: { Authorization: `Bearer ${identity.token}` } },
       });
       pusher = client;
@@ -1015,7 +1021,7 @@ export default function UnknownBuddiesApp() {
   async function openWall() {
     setModal(null); setScreen("wall");
     try {
-      const d = await fetch("/api/wall").then((r) => r.json());
+      const d = await fetch(apiUrl("/api/wall")).then((r) => r.json());
       setWallPosts(d.posts || []);
     } catch { /* offline */ }
   }
