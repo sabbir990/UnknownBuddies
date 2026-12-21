@@ -21,12 +21,12 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     title: "UnknownBuddy — Buddies helping buddies",
     description: "One umbrella, two buddies: anonymous help exchange, study, skill swap and kindness.",
-    images: [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: "UnknownBuddy Umbrella Shelter logo" }],
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "UnknownBuddy Umbrella Shelter logo" }],
   },
 };
 
