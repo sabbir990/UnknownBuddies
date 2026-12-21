@@ -223,7 +223,7 @@ function fmtMs(ms: number): string {
 export default function UnknownBuddiesApp() {
   const [screen, setScreen] = useState<Screen>("home");
   const [uiLang, setUiLang] = useState<UiLang>("en");
-  const [theme, setTheme] = useState("midnight");
+  const [theme, setTheme] = useState("umbrella");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [ageBand, setAgeBand] = useState<AgeBand | null>(null);
@@ -1149,7 +1149,7 @@ export default function UnknownBuddiesApp() {
 
         <aside className="rail" aria-hidden={inChatFlow}>
           <div className="brandline">
-            <div className="logo-orb"><BrandMark size={26} /></div>
+            <div className="logo-orb"><BrandMark size={46} /></div>
             <div><strong>UnknownBuddy</strong><small>{t.tagline}</small></div>
           </div>
           <h1>{uiLang === "bn" ? <>একটি অ্যাপ।<br />সাহায্যের<br />সাতটি <span className="grad-text">উপায়।</span></> : <>One app.<br />Seven ways<br />to <span className="grad-text">help.</span></>}</h1>
@@ -1172,7 +1172,7 @@ export default function UnknownBuddiesApp() {
           <header className="topbar">
             <div className="brand-block">
               <button className="brand" onClick={() => setScreen("home")}>
-                <span className="mini-orb"><BrandMark size={18} /></span> UnknownBuddy
+                <span className="mini-orb"><BrandMark size={30} /></span> UnknownBuddy
               </button>
               <div className="online-line" aria-live="polite">
                 <span className="online-dot" />
@@ -1189,7 +1189,7 @@ export default function UnknownBuddiesApp() {
               <Icon name="users" size={20} anim="nudge" />{friends.length > 0 && <span className="friends-badge">{friends.length}</span>}
             </button>
             <div className="theme-dots" role="group" aria-label="Theme">
-              {(["midnight", "aurora", "sunset"] as const).map((th) => (
+              {(["umbrella", "shelter", "rain"] as const).map((th) => (
                 <button key={th} aria-label={`${th} theme`}
                   className={`theme-dot td-${th} ${theme === th ? "on" : ""}`}
                   onClick={() => setTheme(th)} />
@@ -1424,7 +1424,7 @@ export default function UnknownBuddiesApp() {
           {screen === "chat" && !session && (
             <section className="screen">
               <div className="ended">
-                <div className="big-orb"><BrandMark size={44} /></div>
+                <div className="big-orb"><BrandMark size={104} /></div>
                 <h2>{t.reconnecting}</h2>
                 <p>{t.chatGone}</p>
                 <button className="start-btn" onClick={() => { dismissEnded(); setScreen("home"); sync(); }}>
@@ -1727,7 +1727,7 @@ export default function UnknownBuddiesApp() {
           {screen === "ended" && (
             <section className="screen">
               <div className="ended">
-                <div className="big-orb"><BrandMark size={44} /></div>
+                <div className="big-orb"><BrandMark size={104} /></div>
                 {session?.endReason === "time_expired" ? (
                   <>
                     <h2>{t.discussionEndedTitle}</h2>

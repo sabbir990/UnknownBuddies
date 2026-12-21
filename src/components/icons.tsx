@@ -67,19 +67,39 @@ export function ModeIcon({ modeId, size = 20 }: { modeId: string; size?: number 
   return <Icon name={MODE_ICONS[modeId] ?? "message"} size={size} anim="float" />;
 }
 
-/** Provisional brand mark until the owner picks a final logo concept. */
+/** Umbrella Shelter logo (concept #17, picked by the owner 2026-12-21):
+ *  one rose/orange umbrella sheltering a teal and a violet buddy on warm
+ *  cream, sky-blue rain. Same artwork as the favicon/app icon. */
 export function BrandMark({ size = 22 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" focusable="false" className="brand-mark">
+    <svg width={size} height={size} viewBox="36 36 440 440" role="img" aria-label="UnknownBuddy logo" focusable="false" className="brand-mark">
       <defs>
-        <linearGradient id="ub-brand-grad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#7c5cff" /><stop offset=".55" stopColor="#ff4f9e" />
-          <stop offset="1" stopColor="#ffb454" />
+        <linearGradient id="ub-cream" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff7ed" /><stop offset="1" stopColor="#ffedd5" />
+        </linearGradient>
+        <linearGradient id="ub-umbrella" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#fb7185" /><stop offset=".5" stopColor="#f97316" />
+          <stop offset="1" stopColor="#fb7185" />
         </linearGradient>
       </defs>
-      <path d="M24 4a20 20 0 1 1-14.1 34.1L6 42l3.9-3.9A20 20 0 0 1 24 4Z" fill="url(#ub-brand-grad)" />
-      <circle cx="17" cy="24" r="2.6" fill="#fff" /><circle cx="24" cy="24" r="2.6" fill="#fff" />
-      <circle cx="31" cy="24" r="2.6" fill="#fff" />
+      <rect x="36" y="36" width="440" height="440" rx="118" fill="url(#ub-cream)" />
+      <g stroke="#38bdf8" strokeWidth="11" strokeLinecap="round">
+        <line x1="92" y1="120" x2="78" y2="154" /><line x1="140" y1="84" x2="126" y2="118" />
+        <line x1="372" y1="84" x2="358" y2="118" /><line x1="420" y1="120" x2="406" y2="154" />
+        <line x1="104" y1="196" x2="90" y2="230" /><line x1="408" y1="196" x2="394" y2="230" />
+      </g>
+      <path d="M84 262 A172 158 0 0 1 428 262 a43 30 0 0 1 -86 0 a43 30 0 0 1 -86 0 a43 30 0 0 1 -86 0 a43 30 0 0 1 -86 0 Z" fill="url(#ub-umbrella)" />
+      <path d="M256 106 L170 262 M256 106 L256 262 M256 106 L342 262" stroke="#fff7ed" strokeWidth="8" strokeOpacity=".65" fill="none" />
+      <circle cx="256" cy="98" r="14" fill="#0f766e" />
+      <path d="M256 262 V392 a34 34 0 0 1 -68 0" fill="none" stroke="#334155" strokeWidth="17" strokeLinecap="round" />
+      <circle cx="176" cy="344" r="36" fill="#14b8a6" />
+      <path d="M128 428c8-34 28-50 48-50s40 16 48 50Z" fill="#0f766e" />
+      <circle cx="164" cy="338" r="6" fill="#fff" /><circle cx="188" cy="338" r="6" fill="#fff" />
+      <path d="M164 354c7 6 17 6 24 0" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="336" cy="344" r="36" fill="#8b5cf6" />
+      <path d="M288 428c8-34 28-50 48-50s40 16 48 50Z" fill="#6d28d9" />
+      <circle cx="324" cy="338" r="6" fill="#fff" /><circle cx="348" cy="338" r="6" fill="#fff" />
+      <path d="M324 354c7 6 17 6 24 0" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
     </svg>
   );
 }
