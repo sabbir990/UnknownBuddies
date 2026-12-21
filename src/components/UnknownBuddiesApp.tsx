@@ -13,6 +13,9 @@ import {
 import type { EmojiGroup } from "@shared/emoji-data";
 import { decideRestoreScreen } from "@/lib/restore";
 import { ADS_ENABLED } from "@/lib/ads";
+import { BrandMark, Icon, ModeIcon } from "@/components/icons";
+
+const Spinner = () => <Icon name="loader" size={16} anim="spin" />;
 import {
   deriveSyncActivity, heartbeatIntervalMs, jitteredIntervalMs, syncIntervalMs,
 } from "@/lib/polling";
@@ -63,7 +66,7 @@ interface WallPost {
 
 const STR = {
   en: {
-    online: "other buddies online", listed: "You're listed ✓", tagline: "Buddies helping buddies — anonymously.",
+    online: "other buddies online", listed: "You're listed", tagline: "Buddies helping buddies — anonymously.",
     asHelper: "As a Helper", asSeeker: "As a Seeker",
     liveBoard: "Live Board", mySkills: "My Skills", mode: "Mode", myFriends: "My Friends",
     findBuddy: "Find my buddy", searching: "Looking for your buddy…", cancel: "Cancel",
@@ -71,7 +74,7 @@ const STR = {
     ageTitle: "How old are you?",
     age14: "I'm 14–17", age18: "I'm 18+",
     ageNote: "Minimum age is 14+. Public modes are open from 14+; private 1-to-1 chat is 18+.",
-    lockedTitle: "🔒 Private 1-to-1 is 18+",
+    lockedTitle: "Private 1-to-1 is 18+",
     lockedBody: "Private chat, friend-adding, skill listing and Meet are for adults. The Kindness Wall is public — everyone can see posts and replies — and it is open from 14+.",
     wallInstead: "Post publicly on the Kindness Wall instead",
     continueBtn: "Continue",
@@ -79,24 +82,24 @@ const STR = {
     ageTeen: "14–17 · public modes open · private 1-to-1 is 18+",
     ageUnknown: "14+ public · 18+ private 1-to-1",
     changeAge: "Change",
-    privateBadge: "🔒 18+ · 1-to-1",
+    privateBadge: "18+ · 1-to-1",
     publicBadge: "14+ · public",
-    bdOnly: "🇧🇩 Bangladesh only", worldwide: "🌍 Worldwide",
+    bdOnly: "Bangladesh only", worldwide: "Worldwide",
     available: "Available to help", send: "Send", close: "Close",
     waiting: "waiting", helpersOnline: "other helpers online",
-    illHelp: "I'll help 🙋", dismiss: "Not now",
-    thankYouTitle: "Someone is already helping them 💛",
+    illHelp: "I'll help", dismiss: "Not now",
+    thankYouTitle: "Someone is already helping them",
     thankYouBody: "Thank you for your interest, buddy! Your kindness was noticed.",
-    meet: "Meet", createMeet: "＋ Create Meet & send invite",
+    meet: "Meet", createMeet: "Create Meet & send invite",
     meetWarn: "Google Meet may show your Google name/photo when joining. Only join if you're comfortable.",
     pasteMeet: "Paste a meet.google.com link", sendLink: "Send link",
-    joinMeet: "Join meeting 🎥", copyLink: "Copy link", copied: "Copied!",
+    joinMeet: "Join meeting", copyLink: "Copy link", copied: "Copied!",
     meetInvite: "Your buddy started a Google Meet",
     report: "Report", block: "Block", end: "End", next: "Next buddy",
     placeholder: "Message your buddy…", typing: "Buddy is typing…",
-    addFriend: "Add as friend", friendIn: "Friend unlocks in", friendReady: "🔓 Add friend ready",
+    addFriend: "Add as friend", friendIn: "Friend unlocks in", friendReady: "Add friend ready",
     friendPrompt: "You've chatted for 2 minutes — add each other as friends?",
-    waitingAccept: "Waiting for them to accept…", friendAdded: "Friend added 🤝",
+    waitingAccept: "Waiting for them to accept…", friendAdded: "Friend added",
     ended: "Chat ended", again: "Find another buddy", home: "Back home",
     opener: "Opener", sampleAd: "Sample ad",
     boardHint: "Tap a skill to send a request to matching buddies online now.",
@@ -106,7 +109,7 @@ const STR = {
     customSkill: "Add your own skill…", add: "Add",
     noFriends: "No friends yet. Chat for 2 minutes and add someone you click with.",
     invite: "Invite", remove: "Remove", nickname: "Private nickname",
-    wallTitle: "💛 Kindness Wall", wallPlaceholder: "Write a kind note…",
+    wallTitle: "Kindness Wall", wallPlaceholder: "Write a kind note…",
     reply: "Reply", replyPlaceholder: "Supportive reply…", post: "Post",
     requestNote: "One line for your buddy (optional)",
     strictNote: "Strict matching: same mode + same topic + complementary role. No random fallback.",
@@ -120,9 +123,9 @@ const STR = {
     reconnecting: "Reconnecting to your chat…",
     chatGone: "This chat is no longer available.",
     inviteAgain: "Invite your friend again",
-    inviteSent: "🔔 Invite sent", inviting: "Inviting…", invitationSent: "Invitation sent ✓", buddyOffline: "Buddy is offline right now.",
-    friendBadge: "🤝 Friend", inviteExpired: "That invitation is no longer available. Ask your friend to invite you again.", invitationQueued: "🔔 Invitation sent — your buddy will see it when they open UnknownBuddy.",
-    buddyOfflineBanner: "🌙 Buddy is offline — your messages will be here when they return",
+    inviteSent: "Invite sent", inviting: "Inviting…", invitationSent: "Invitation sent", buddyOffline: "Buddy is offline right now.",
+    friendBadge: "Friend", inviteExpired: "That invitation is no longer available. Ask your friend to invite you again.", invitationQueued: "Invitation sent — your buddy will see it when they open UnknownBuddy.",
+    buddyOfflineBanner: "Buddy is offline — your messages will be here when they return",
     offlineWord: "offline", endDiscussion: "End discussion",
     searchSkills: "Search skills…", searchGifs: "Search GIFs…",
     done: "Done", findingNow: "buddies finding now",
@@ -130,14 +133,14 @@ const STR = {
     notifiedBuddies: "Notified", noMatchingYet: "No matching buddy online right now. Your request stays open — when a matching buddy comes online, they'll be notified.",
     hintSelf: "The only listed buddy for this topic is you — both windows share one identity, and you can't notify yourself. Test with a different browser/incognito window for the other buddy.",
     hintNotAvailable: "A buddy listed this skill but their Available toggle is off, so they weren't notified. Your request stays open — they'll be notified when they turn Available on.",
-    listedNotAvailable: "⚠️ You're listed, but Available is OFF — seekers won't notify you. Turn Available on to get requests.",
+    listedNotAvailable: "You're listed, but Available is OFF — seekers won't notify you. Turn Available on to get requests.",
     waitingClaim: "Waiting for one of them to join…",
     friendsHow: "Friends are based on your anonymous buddy code in this browser — no name, phone or email. The friendship itself is saved in our database, so you can invite each other when you're both online. A Friend's Discussion stays open for 30 minutes, then closes and its messages are deleted. If you clear this browser's site data, you lose access to that identity and its friends list. In incognito/private browsing, friends work during that session but are gone when the private window closes, because the anonymous identity is wiped.",
-    banglaGifs: "🇧🇩 Bangla movie and drama clips",
+    banglaGifs: "Bangla movie and drama clips",
     reactTitle: "React with any emoji", searchEmoji: "Search emoji…", showMore: "Show more",
   },
   bn: {
-    online: "জন অন্য বন্ধু অনলাইনে", listed: "আপনি তালিকায় আছেন ✓", tagline: "বন্ধুর সাহায্যে বন্ধু — অজ্ঞাতভাবে।",
+    online: "জন অন্য বন্ধু অনলাইনে", listed: "আপনি তালিকায় আছেন", tagline: "বন্ধুর সাহায্যে বন্ধু — অজ্ঞাতভাবে।",
     asHelper: "সাহায্যকারী হিসেবে", asSeeker: "সাহায্যপ্রার্থী হিসেবে",
     liveBoard: "লাইভ বোর্ড", mySkills: "আমার দক্ষতা", mode: "মোড", myFriends: "আমার বন্ধু",
     findBuddy: "আমার বন্ধু খুঁজুন", searching: "আপনার বন্ধু খুঁজছি…", cancel: "বাতিল",
@@ -145,7 +148,7 @@ const STR = {
     ageTitle: "আপনার বয়স কত?",
     age14: "আমার বয়স ১৪–১৭", age18: "আমার বয়স ১৮+",
     ageNote: "সর্বনিম্ন বয়স ১৪+। পাবলিক মোড ১৪+ থেকে খোলা; ব্যক্তিগত ১-টু-১ চ্যাট ১৮+।",
-    lockedTitle: "🔒 ব্যক্তিগত ১-টু-১ চ্যাট ১৮+",
+    lockedTitle: "ব্যক্তিগত ১-টু-১ চ্যাট ১৮+",
     lockedBody: "ব্যক্তিগত চ্যাট, বন্ধু যোগ, দক্ষতা তালিকা ও Meet প্রাপ্তবয়স্কদের জন্য। দয়ার দেয়াল পাবলিক — সবাই পোস্ট ও উত্তর দেখতে পারে — এবং ১৪+ থেকে খোলা।",
     wallInstead: "এর বদলে দয়ার দেয়ালে পাবলিক পোস্ট করুন",
     continueBtn: "চালিয়ে যান",
@@ -153,24 +156,24 @@ const STR = {
     ageTeen: "১৪–১৭ · পাবলিক মোড খোলা · ব্যক্তিগত ১-টু-১ ১৮+",
     ageUnknown: "১৪+ পাবলিক · ১৮+ ব্যক্তিগত ১-টু-১",
     changeAge: "বদলান",
-    privateBadge: "🔒 ১৮+ · ১-টু-১",
+    privateBadge: "১৮+ · ১-টু-১",
     publicBadge: "১৪+ · পাবলিক",
-    bdOnly: "🇧🇩 শুধু বাংলাদেশ", worldwide: "🌍 সারা বিশ্ব",
+    bdOnly: "শুধু বাংলাদেশ", worldwide: "সারা বিশ্ব",
     available: "সাহায্যের জন্য উপলব্ধ", send: "পাঠান", close: "বন্ধ করুন",
     waiting: "অপেক্ষায়", helpersOnline: "অন্য সাহায্যকারী অনলাইনে",
-    illHelp: "আমি সাহায্য করব 🙋", dismiss: "এখন না",
-    thankYouTitle: "কেউ ইতিমধ্যে তাকে সাহায্য করছেন 💛",
+    illHelp: "আমি সাহায্য করব", dismiss: "এখন না",
+    thankYouTitle: "কেউ ইতিমধ্যে তাকে সাহায্য করছেন",
     thankYouBody: "আগ্রহের জন্য ধন্যবাদ, বন্ধু! আপনার দয়া লক্ষ্য করা হয়েছে।",
-    meet: "Meet", createMeet: "＋ Meet তৈরি করে আমন্ত্রণ পাঠান",
+    meet: "Meet", createMeet: "Meet তৈরি করে আমন্ত্রণ পাঠান",
     meetWarn: "Google Meet-এ যোগ দিলে আপনার Google নাম/ছবি দেখাতে পারে। স্বস্তি বোধ করলেই যোগ দিন।",
     pasteMeet: "meet.google.com লিংক পেস্ট করুন", sendLink: "লিংক পাঠান",
-    joinMeet: "মিটিংয়ে যোগ দিন 🎥", copyLink: "লিংক কপি", copied: "কপি হয়েছে!",
+    joinMeet: "মিটিংয়ে যোগ দিন", copyLink: "লিংক কপি", copied: "কপি হয়েছে!",
     meetInvite: "আপনার বন্ধু Google Meet শুরু করেছেন",
     report: "রিপোর্ট", block: "ব্লক", end: "শেষ", next: "পরের বন্ধু",
     placeholder: "বন্ধুকে মেসেজ করুন…", typing: "বন্ধু লিখছে…",
-    addFriend: "বন্ধু হিসেবে যোগ করুন", friendIn: "বন্ধু যোগ খুলবে", friendReady: "🔓 বন্ধু যোগ প্রস্তুত",
+    addFriend: "বন্ধু হিসেবে যোগ করুন", friendIn: "বন্ধু যোগ খুলবে", friendReady: "বন্ধু যোগ প্রস্তুত",
     friendPrompt: "২ মিনিট কথা হয়েছে — একে অপরকে বন্ধু হিসেবে যোগ করবেন?",
-    waitingAccept: "তাদের গ্রহণের অপেক্ষায়…", friendAdded: "বন্ধু যোগ হয়েছে 🤝",
+    waitingAccept: "তাদের গ্রহণের অপেক্ষায়…", friendAdded: "বন্ধু যোগ হয়েছে",
     ended: "চ্যাট শেষ", again: "আরেকজন বন্ধু খুঁজুন", home: "হোমে ফিরুন",
     opener: "ওপেনার", sampleAd: "নমুনা বিজ্ঞাপন",
     boardHint: "একটি দক্ষতায় ট্যাপ করলে অনলাইনে থাকা মিলে যাওয়া বন্ধুদের কাছে অনুরোধ যাবে।",
@@ -180,7 +183,7 @@ const STR = {
     customSkill: "নিজের দক্ষতা যোগ করুন…", add: "যোগ",
     noFriends: "এখনো বন্ধু নেই। ২ মিনিট কথা বলে পছন্দের কাউকে যোগ করুন।",
     invite: "ডাকুন", remove: "সরান", nickname: "ব্যক্তিগত ডাকনাম",
-    wallTitle: "💛 দয়ার দেয়াল", wallPlaceholder: "দয়ার বার্তা লিখুন…",
+    wallTitle: "দয়ার দেয়াল", wallPlaceholder: "দয়ার বার্তা লিখুন…",
     reply: "উত্তর", replyPlaceholder: "সহায়ক উত্তর…", post: "পোস্ট",
     requestNote: "বন্ধুর জন্য এক লাইন (ঐচ্ছিক)",
     strictNote: "কঠোর ম্যাচিং: একই মোড + একই বিষয় + পরিপূরক ভূমিকা। কোনো এলোমেলো ফলব্যাক নেই।",
@@ -194,9 +197,9 @@ const STR = {
     reconnecting: "আপনার চ্যাটে আবার যুক্ত হচ্ছি…",
     chatGone: "এই চ্যাটটি আর পাওয়া যাচ্ছে না।",
     inviteAgain: "বন্ধুকে আবার ডাকুন",
-    inviteSent: "🔔 আমন্ত্রণ পাঠানো হয়েছে", inviting: "ডাকছি…", invitationSent: "আমন্ত্রণ পাঠানো হয়েছে ✓", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
-    friendBadge: "🤝 বন্ধু", inviteExpired: "সেই আমন্ত্রণটি আর পাওয়া যাচ্ছে না। বন্ধুকে আবার ডাকতে বলুন।", invitationQueued: "🔔 আমন্ত্রণ পাঠানো হয়েছে — বন্ধু UnknownBuddy খুললেই দেখতে পাবেন।",
-    buddyOfflineBanner: "🌙 বন্ধু অফলাইনে আছেন — ফিরে এলে আপনার মেসেজ এখানেই পাবেন",
+    inviteSent: "আমন্ত্রণ পাঠানো হয়েছে", inviting: "ডাকছি…", invitationSent: "আমন্ত্রণ পাঠানো হয়েছে", buddyOffline: "বন্ধু এখন অফলাইনে আছেন।",
+    friendBadge: "বন্ধু", inviteExpired: "সেই আমন্ত্রণটি আর পাওয়া যাচ্ছে না। বন্ধুকে আবার ডাকতে বলুন।", invitationQueued: "আমন্ত্রণ পাঠানো হয়েছে — বন্ধু UnknownBuddy খুললেই দেখতে পাবেন।",
+    buddyOfflineBanner: "বন্ধু অফলাইনে আছেন — ফিরে এলে আপনার মেসেজ এখানেই পাবেন",
     offlineWord: "অফলাইনে", endDiscussion: "আলোচনা শেষ করুন",
     searchSkills: "দক্ষতা খুঁজুন…", searchGifs: "GIF খুঁজুন (mosharraf, নাটক…)",
     done: "সম্পন্ন", findingNow: "জন বন্ধু এখন খুঁজছেন",
@@ -204,10 +207,10 @@ const STR = {
     notifiedBuddies: "জানানো হয়েছে", noMatchingYet: "এখন মিলে যাওয়া কোনো বন্ধু অনলাইনে নেই। আপনার অনুরোধ খোলা থাকবে — মিলে যাওয়া বন্ধু অনলাইনে এলে তাকে জানানো হবে।",
     hintSelf: "এই বিষয়ে তালিকাভুক্ত একমাত্র বন্ধু আপনি নিজেই — দুটি উইন্ডো একই পরিচয় ভাগ করে, নিজেকে জানানো যায় না। অন্য বন্ধুর জন্য আলাদা ব্রাউজার/ইনকগনিটো উইন্ডো ব্যবহার করুন।",
     hintNotAvailable: "একজন বন্ধু এই দক্ষতা তালিকায় রেখেছেন কিন্তু তার Available বন্ধ, তাই তাকে জানানো হয়নি। আপনার অনুরোধ খোলা থাকবে — তিনি Available চালু করলেই জানানো হবে।",
-    listedNotAvailable: "⚠️ আপনি তালিকায় আছেন, কিন্তু Available বন্ধ — সাহায্যপ্রার্থীরা আপনাকে জানাতে পারবে না। অনুরোধ পেতে Available চালু করুন।",
+    listedNotAvailable: "আপনি তালিকায় আছেন, কিন্তু Available বন্ধ — সাহায্যপ্রার্থীরা আপনাকে জানাতে পারবে না। অনুরোধ পেতে Available চালু করুন।",
     waitingClaim: "তাদের একজন যোগ দেওয়ার অপেক্ষায়…",
     friendsHow: "বন্ধু তালিকা এই ব্রাউজারের অজ্ঞাত বন্ধু কোডের উপর ভিত্তি করে — নাম, ফোন বা ইমেইল নয়। বন্ধুত্বটি আমাদের ডাটাবেসে সংরক্ষিত থাকে, তাই দুজন অনলাইনে থাকলে একে অপরকে ডাকতে পারবেন। বন্ধুর আলোচনা ৩০ মিনিট খোলা থাকে, তারপর বন্ধ হয়ে বার্তাগুলো মুছে যায়। এই ব্রাউজারের সাইট ডেটা মুছে ফেললে সেই পরিচয় ও বন্ধু তালিকার অ্যাক্সেস হারাবেন। ইনকগনিটো/প্রাইভেট ব্রাউজিংয়ে সেই সেশনে বন্ধু কাজ করবে, কিন্তু প্রাইভেট উইন্ডো বন্ধ করলেই অজ্ঞাত পরিচয় মুছে যাওয়ায় বন্ধু তালিকাও থাকবে না।",
-    banglaGifs: "🇧🇩 বাংলা সিনেমা ও নাটকের ক্লিপ",
+    banglaGifs: "বাংলা সিনেমা ও নাটকের ক্লিপ",
     reactTitle: "যেকোনো ইমোজি দিয়ে রিঅ্যাক্ট করুন", searchEmoji: "ইমোজি খুঁজুন…", showMore: "আরও দেখুন",
   },
 } as const;
@@ -1070,8 +1073,11 @@ export default function UnknownBuddiesApp() {
       g.caption.toLowerCase().includes(q) || g.search.includes(q) || g.tag.includes(q));
   }, [traySearch]);
 
-  const phaseLabel = (phase: string) =>
-    phase === "launch" ? `🚀 ${t.launch}` : phase === "next" ? `⏭ ${t.nextPhase}` : `🌙 ${t.later}`;
+  const phaseLabel = (phase: string) => phase === "launch"
+    ? <><Icon name="zap" size={13} anim="pulse" /> {t.launch}</>
+    : phase === "next"
+      ? <><Icon name="skip" size={13} /> {t.nextPhase}</>
+      : <><Icon name="moon" size={13} /> {t.later}</>;
 
   // ---------------------------------------------------------- render
   const tourItems = uiLang === "bn"
@@ -1100,19 +1106,19 @@ export default function UnknownBuddiesApp() {
           return (
             <div key={n.requestId} className="notice-card">
               <div className="row">
-                <div className="bell">🔔</div>
+                <div className="bell"><Icon name="bell" size={20} anim="ring" /></div>
                 <div>
                   <div className="k">{uiLang === "bn" ? "সাহায্যের অনুরোধ" : "Help request"}</div>
                   <h3>{n.fromCode} {t.needsHelp} {n.topic}</h3>
                 </div>
               </div>
-              <div className="muted small">{m?.emoji} {m?.[uiLang]} · {secs}s</div>
+              <div className="muted small">{m && <ModeIcon modeId={m.id} size={14} />} {m?.[uiLang]} · {secs}s</div>
               {n.message && <div className="notice-problem">“{n.message}”</div>}
               <div className="countdown-track"><div style={{ width: `${Math.min(100, (secs / total) * 100)}%` }} /></div>
               <div className="row">
                 <button className="primary-btn small" disabled={busy === `claim:${n.requestId}`}
                   onClick={() => claimNotice(n)}>
-                  {busy === `claim:${n.requestId}` ? "⏳ …" : t.illHelp}
+                  {busy === `claim:${n.requestId}` ? <Spinner /> : <><Icon name="hand" size={16} anim="nudge" /> {t.illHelp}</>}
                 </button>
                 <button className="ghost-btn" onClick={() =>
                   setNotices((prev) => prev.filter((x) => x.requestId !== n.requestId))}>{t.dismiss}</button>
@@ -1143,7 +1149,7 @@ export default function UnknownBuddiesApp() {
 
         <aside className="rail" aria-hidden={inChatFlow}>
           <div className="brandline">
-            <div className="logo-orb">🫧</div>
+            <div className="logo-orb"><BrandMark size={26} /></div>
             <div><strong>UnknownBuddy</strong><small>{t.tagline}</small></div>
           </div>
           <h1>{uiLang === "bn" ? <>একটি অ্যাপ।<br />সাহায্যের<br />সাতটি <span className="grad-text">উপায়।</span></> : <>One app.<br />Seven ways<br />to <span className="grad-text">help.</span></>}</h1>
@@ -1155,7 +1161,7 @@ export default function UnknownBuddiesApp() {
             <p className="sub">{uiLang === "bn" ? "এক নজরে পুরো যাত্রা" : "The whole journey at a glance"}</p>
             <ul>
               {tourItems.map((item, i) => (
-                <li key={item}><span className={`tour-dot ${i < 4 ? "done" : ""}`}>{i < 4 ? "✓" : ""}</span>{item}</li>
+                <li key={item}><span className={`tour-dot ${i < 4 ? "done" : ""}`}>{i < 4 ? <Icon name="check" size={12} /> : ""}</span>{item}</li>
               ))}
             </ul>
           </div>
@@ -1166,13 +1172,13 @@ export default function UnknownBuddiesApp() {
           <header className="topbar">
             <div className="brand-block">
               <button className="brand" onClick={() => setScreen("home")}>
-                <span className="mini-orb">🫧</span> UnknownBuddy
+                <span className="mini-orb"><BrandMark size={18} /></span> UnknownBuddy
               </button>
               <div className="online-line" aria-live="polite">
                 <span className="online-dot" />
                 <span><b>{online === null ? "…" : online}</b> {uiLang === "en" && online === 1 ? "other buddy online" : t.online}</span>
                 {canUsePrivate(ageBand) && available && skills.length > 0 && (
-                  <span className="listed-chip">· {t.listed}</span>
+                  <span className="listed-chip">· <Icon name="check" size={13} /> {t.listed}</span>
                 )}
               </div>
             </div>
@@ -1180,7 +1186,7 @@ export default function UnknownBuddiesApp() {
             <div className="spacer" />
             <button className="icon-btn" aria-label={t.myFriends}
               onClick={() => { setModal("friends"); loadFriends(); }}>
-              👥{friends.length > 0 && <span className="friends-badge">{friends.length}</span>}
+              <Icon name="users" size={20} anim="nudge" />{friends.length > 0 && <span className="friends-badge">{friends.length}</span>}
             </button>
             <div className="theme-dots" role="group" aria-label="Theme">
               {(["midnight", "aurora", "sunset"] as const).map((th) => (
@@ -1194,7 +1200,7 @@ export default function UnknownBuddiesApp() {
               <button className={uiLang === "bn" ? "on" : ""} onClick={() => setUiLang("bn")}>বাংলা</button>
             </div>
             <button className="icon-btn motion-btn" aria-label="Reduced motion" onClick={() => setReducedMotion(!reducedMotion)}>
-              {reducedMotion ? "▶" : "🐢"}
+              {reducedMotion ? <Icon name="play" size={18} /> : <Icon name="activity" size={18} anim="pulse" />}
             </button>
           </header>
 
@@ -1208,7 +1214,7 @@ export default function UnknownBuddiesApp() {
 
               <div className="role-section helper">
                 <div className="role-head">
-                  <div className="role-badge">🤲</div>
+                  <div className="role-badge"><Icon name="heart" size={22} anim="pulse" /></div>
                   <div><h3>{t.asHelper}</h3><p>{t.skillsHint}</p></div>
                 </div>
                 <div className="dash-stats">
@@ -1218,37 +1224,37 @@ export default function UnknownBuddiesApp() {
                 </div>
                 <div className="tile-grid">
                   <button className="tile wide" onClick={() => setModal("skills")}>
-                    <span className="tile-icon ti-skills">🛠</span>
+                    <span className="tile-icon ti-skills"><Icon name="tool" size={22} anim="nudge" /></span>
                     <span><span className="tile-title">{t.mySkills}</span>
-                    <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${skills.length ? skills.slice(0, 3).join(", ") + (skills.length > 3 ? "…" : "") : t.skillsHint} · ${available ? "🟢" : "⚪"}`}</span></span>
-                    <span className="chev">›</span>
+                    <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${skills.length ? skills.slice(0, 3).join(", ") + (skills.length > 3 ? "…" : "") : t.skillsHint} · ${available ? "Available" : "Off"}`}</span></span>
+                    <span className="chev"><Icon name="chevron" size={18} /></span>
                   </button>
                 </div>
               </div>
 
               <div className="role-section seeker">
                 <div className="role-head">
-                  <div className="role-badge">🔎</div>
+                  <div className="role-badge"><Icon name="search" size={22} anim="nudge" /></div>
                   <div><h3>{t.asSeeker}</h3><p>{t.boardHint}</p></div>
                 </div>
                 <div className="tile-grid">
                   <button className="tile wide" onClick={() => setModal("board")}>
-                    <span className="tile-icon ti-board">📋</span>
+                    <span className="tile-icon ti-board"><Icon name="clipboard" size={22} /></span>
                     <span><span className="tile-title">{t.liveBoard}</span>
                     <span className="tile-meta">{board.slice(0, 3).map((b) => `${b.skill} (${b.online})`).join(" · ") || t.boardHint}</span></span>
-                    <span className="chev">›</span>
+                    <span className="chev"><Icon name="chevron" size={18} /></span>
                   </button>
                   <button className="tile" onClick={() => setModal("mode")}>
-                    <span className="tile-icon ti-modes">{modeDef.emoji}</span>
+                    <span className="tile-icon ti-modes"><ModeIcon modeId={modeDef.id} size={22} /></span>
                     <span><span className="tile-title">{t.mode}: {modeDef[uiLang]}</span>
                     <span className="tile-meta">{phaseLabel(modeDef.phase)}</span></span>
-                    <span className="chev">›</span>
+                    <span className="chev"><Icon name="chevron" size={18} /></span>
                   </button>
                   <button className="tile" onClick={() => { setModal("friends"); loadFriends(); }}>
-                    <span className="tile-icon ti-friends">🤝</span>
+                    <span className="tile-icon ti-friends"><Icon name="users" size={22} anim="float" /></span>
                     <span><span className="tile-title">{t.myFriends}</span>
                     <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${friends.length} · ${friends.filter((f) => f.online).length} online`}</span></span>
-                    <span className="chev">›</span>
+                    <span className="chev"><Icon name="chevron" size={18} /></span>
                   </button>
                 </div>
               </div>
@@ -1256,7 +1262,7 @@ export default function UnknownBuddiesApp() {
               <section className="session-card">
                 <div className="session-head">
                   <h3>{uiLang === "bn" ? "যখন প্রস্তুত, তখনই" : "Ready when you are"}</h3>
-                  <span className="session-pill">{modeDef.emoji} {modeDef[uiLang]}</span>
+                  <span className="session-pill"><ModeIcon modeId={modeDef.id} size={15} /> {modeDef[uiLang]}</span>
                 </div>
                 <p className="session-summary">{uiLang === "bn" ? modeDef.taglineBn : modeDef.taglineEn}</p>
                 {mode !== "kindness-wall" && (
@@ -1299,12 +1305,12 @@ export default function UnknownBuddiesApp() {
                     </div>
                     <label className={`confirm-card scope ${bdOnly ? "checked" : ""}`}>
                       <input type="checkbox" checked={bdOnly} onChange={(e) => setBdOnly(e.target.checked)} />
-                      <span><strong>{t.bdOnly}</strong> <span className="muted">({t.worldwide} = off)</span></span>
+                      <span><Icon name="mapPin" size={15} /> <strong>{t.bdOnly}</strong> <span className="muted">(<Icon name="globe" size={13} /> {t.worldwide} = off)</span></span>
                     </label>
                   </>
                 )}
                 <div className="age-status">
-                  <span>{ageBand === "18+" ? `✅ ${t.ageAdult}` : ageBand === "14-17" ? `🌱 ${t.ageTeen}` : `🛡️ ${t.ageUnknown}`}</span>
+                  <span><Icon name={ageBand === "18+" ? "check" : "shield"} size={15} /> {ageBand === "18+" ? t.ageAdult : ageBand === "14-17" ? t.ageTeen : t.ageUnknown}</span>
                   <button className="ghost-btn small" onClick={() =>
                     openGate(isPrivateMode(mode) ? "private" : "public")}>{t.changeAge}</button>
                 </div>
@@ -1313,22 +1319,22 @@ export default function UnknownBuddiesApp() {
                   <>
                     <p className="age-locked-note">{t.lockedBody}</p>
                     <button className="start-btn" onClick={() => openWall()}>
-                      💛 {t.wallInstead}
+                      <Icon name="heart" size={17} anim="pulse" /> {t.wallInstead}
                     </button>
                   </>
                 ) : (
                   <button className="start-btn" disabled={busy === "start"}
                     onClick={() => startRequest()}>
-                    {busy === "start" ? "⏳ …"
-                      : mode === "kindness-wall" ? t.wallTitle : `${t.findBuddy} →`}
+                    {busy === "start" ? <Spinner />
+                       : mode === "kindness-wall" ? <><Icon name="heart" size={18} /> {t.wallTitle}</> : <>{t.findBuddy} <Icon name="arrowRight" size={18} anim="nudge" /></>}
                   </button>
                 )}
-                <p className="start-notify">🔔 {t.boardHint}</p>
+                <p className="start-notify"><Icon name="bell" size={15} anim="ring" /> {t.boardHint}</p>
                 <div className="safety-row">
-                  <span>🕶️ {uiLang === "bn" ? "সম্পূর্ণ অজ্ঞাত" : "Fully anonymous"}</span>
-                  <span>🛡️ {uiLang === "bn" ? "ব্যক্তিগত তথ্য ফিল্টার" : "Personal-info filter"}</span>
-                  <span>🚩 {uiLang === "bn" ? "যেকোনো সময় রিপোর্ট ও ব্লক" : "Report & block anytime"}</span>
-                  <span>💬 {uiLang === "bn" ? "সেশন অস্থায়ী" : "Sessions are temporary"}</span>
+                  <span><Icon name="user" size={14} /> {uiLang === "bn" ? "সম্পূর্ণ অজ্ঞাত" : "Fully anonymous"}</span>
+                  <span><Icon name="shield" size={14} /> {uiLang === "bn" ? "ব্যক্তিগত তথ্য ফিল্টার" : "Personal-info filter"}</span>
+                  <span><Icon name="flag" size={14} /> {uiLang === "bn" ? "যেকোনো সময় রিপোর্ট ও ব্লক" : "Report & block anytime"}</span>
+                  <span><Icon name="message" size={14} /> {uiLang === "bn" ? "সেশন অস্থায়ী" : "Sessions are temporary"}</span>
                 </div>
                 {identity && <p className="muted small">Your anonymous code: <code>{identity.code}</code></p>}
                 <nav className="legal-links">
@@ -1344,12 +1350,12 @@ export default function UnknownBuddiesApp() {
               <div className="matching">
                 <div className="match-stage" aria-hidden="true">
                   <div className="match-rings"><span /><span /><span /></div>
-                  <div className="m-orb left">🙂</div>
-                  <div className="m-orb right">😄</div>
-                  <div className="match-heart">💫</div>
+                  <div className="m-orb left"><Icon name="user" size={30} /></div>
+                  <div className="m-orb right"><Icon name="smile" size={30} /></div>
+                  <div className="match-heart"><Icon name="heart" size={22} anim="pulse" /></div>
                 </div>
                 <h2>{t.searching}</h2>
-                <p className="match-status">{modeDef.emoji} {modeDef[uiLang]} · {customTopic.trim() || topic}</p>
+                <p className="match-status"><ModeIcon modeId={modeDef.id} size={15} /> {modeDef[uiLang]} · {customTopic.trim() || topic}</p>
                 {requestNote && (
                   <div className="match-message"><b>{uiLang === "bn" ? "আপনার বার্তা" : "Your message"}</b>{requestNote}</div>
                 )}
@@ -1370,7 +1376,7 @@ export default function UnknownBuddiesApp() {
                       {codes.length > 0 ? (
                         <>
                           <div className="notified-codes">
-                            {codes.map((c) => <span key={c} className="notified-chip">🔔 {c}</span>)}
+                            {codes.map((c) => <span key={c} className="notified-chip"><Icon name="bell" size={13} anim="ring" /> {c}</span>)}
                           </div>
                           <p className="muted small">{t.waitingClaim}</p>
                         </>
@@ -1386,7 +1392,7 @@ export default function UnknownBuddiesApp() {
                 })()}
                 <div className="progress-track" aria-hidden="true"><div /></div>
                 <div className="match-meta">
-                  <span>{bdOnly ? t.bdOnly : t.worldwide}</span>
+                  <span><Icon name={bdOnly ? "mapPin" : "globe"} size={14} /> {bdOnly ? t.bdOnly : t.worldwide}</span>
                   <span>{lang === "bn" ? "বাংলা" : lang === "en" ? "English" : "বাংলা + English"}</span>
                 </div>
                 <p className="muted small">{t.strictNote}</p>
@@ -1418,7 +1424,7 @@ export default function UnknownBuddiesApp() {
           {screen === "chat" && !session && (
             <section className="screen">
               <div className="ended">
-                <div className="big-orb">🫧</div>
+                <div className="big-orb"><BrandMark size={44} /></div>
                 <h2>{t.reconnecting}</h2>
                 <p>{t.chatGone}</p>
                 <button className="start-btn" onClick={() => { dismissEnded(); setScreen("home"); sync(); }}>
@@ -1431,12 +1437,12 @@ export default function UnknownBuddiesApp() {
           {screen === "chat" && session && (
             <section className="screen chat-card">
               <div className="chat-header">
-                <div className={`chat-avatar ${session.peerOnline === false ? "peer-offline" : ""}`}>😄</div>
+                <div className={`chat-avatar ${session.peerOnline === false ? "peer-offline" : ""}`}><Icon name="smile" size={24} /></div>
                 <div className="chat-who">
                   <div className="chat-name">Buddy {session.peerCode}
                     <span className="topic-tag">{session.friendChat
-                      ? `🤝 ${t.friendDiscussion}`
-                      : `${modeById(session.mode)?.emoji} ${session.topic}`}</span>
+                      ? <><Icon name="users" size={13} /> {t.friendDiscussion}</>
+                      : <><ModeIcon modeId={session.mode} size={13} /> {session.topic}</>}</span>
                   </div>
                   <div className="chat-status"><span className={`live-dot-sm ${session.peerOnline === false ? "offline" : ""}`} />
                     {session.friendChat ? t.friendDiscussion : modeById(session.mode)?.[uiLang]} · {session.peerTyping ? t.typing : session.peerOnline === false ? t.offlineWord : (uiLang === "bn" ? "অনলাইনে" : "online")}
@@ -1445,12 +1451,12 @@ export default function UnknownBuddiesApp() {
                 <div className="chat-header-actions">
                   {canUsePrivate(ageBand) && (
                     <button className="meet-btn" onClick={() => { setMeetOpen(true); setMeetError(""); }}>
-                      🎥 {t.meet}
+                      <Icon name="video" size={16} anim="pulse" /> {t.meet}
                     </button>
                   )}
                   <button className="icon-btn" aria-label={t.myFriends}
-                    onClick={() => { setModal("friends"); loadFriends(); }}>🤝</button>
-                  <button className="icon-btn" aria-label={t.report} onClick={() => setReportOpen(true)}>⋯</button>
+                    onClick={() => { setModal("friends"); loadFriends(); }}><Icon name="users" size={19} /></button>
+                  <button className="icon-btn" aria-label={t.report} onClick={() => setReportOpen(true)}><Icon name="more" size={19} /></button>
                 </div>
               </div>
 
@@ -1458,10 +1464,10 @@ export default function UnknownBuddiesApp() {
               <div className="slim-strip">
                 {session.friendChat && discussionRemainingMs !== null ? (
                   <span className={`status-chip session-chip ${discussionWarning ? "discussion-warning-chip" : ""}`}>
-                    ⏳ {fmtMs(discussionRemainingMs)} {t.discussionLeft} · {t.friendDiscussion}
+                    <Icon name="clock" size={14} anim="pulse" /> {fmtMs(discussionRemainingMs)} {t.discussionLeft} · {t.friendDiscussion}
                   </span>
                 ) : (
-                  <span className="status-chip session-chip">⏱ {fmtMs(activeMs)} · {modeById(session.mode)?.[uiLang]}</span>
+                  <span className="status-chip session-chip"><Icon name="clock" size={14} /> {fmtMs(activeMs)} · {modeById(session.mode)?.[uiLang]}</span>
                 )}
                 {canUsePrivate(ageBand) && (
                   unlocked && (session.friendState === "dismissed" || session.friendState === "declined") ? (
@@ -1469,36 +1475,36 @@ export default function UnknownBuddiesApp() {
                     <button className="status-chip friend-chip unlocked"
                       disabled={Boolean(busy)}
                       onClick={() => sessionAction("friend", { action: "request" })}>
-                      🔓 {t.addFriend}
+                      <Icon name="unlock" size={14} anim="nudge" /> {t.addFriend}
                     </button>
                   ) : (
                     <span className={`status-chip friend-chip ${unlocked ? "unlocked" : ""}`}>
-                      {session.friendState === "friends" ? `🤝 ${t.friendAdded}`
-                        : session.friendState === "sent" ? `⏳ ${t.waitingAccept}`
-                        : unlocked ? t.friendReady
-                        : `🔒 ${t.friendIn} ${fmtMs(unlockMs - activeMs)}`}
+                      {session.friendState === "friends" ? <><Icon name="userCheck" size={14} /> {t.friendAdded}</>
+                        : session.friendState === "sent" ? <><Spinner /> {t.waitingAccept}</>
+                        : unlocked ? <><Icon name="unlock" size={14} /> {t.friendReady}</>
+                        : <><Icon name="lock" size={14} /> {t.friendIn} {fmtMs(unlockMs - activeMs)}</>}
                     </span>
                   )
                 )}
-                <button className="opener-btn" onClick={() => setOpenerOpen(!openerOpen)}>✨ {t.opener}</button>
+                <button className="opener-btn" onClick={() => setOpenerOpen(!openerOpen)}><Icon name="spark" size={14} anim="pulse" /> {t.opener}</button>
               </div>
               <div className="friend-track"><div style={{ width: `${Math.min(100, (activeMs / unlockMs) * 100)}%` }} /></div>
               </div>
               {discussionWarning && (
-                <p className="discussion-warning" role="alert">⚠️ {t.discussionWarning}</p>
+                <p className="discussion-warning" role="alert"><Icon name="alert" size={15} /> {t.discussionWarning}</p>
               )}
               {openerOpen && (
                 <div className="opener-panel">
                   <p>{opener}</p>
                   <div className="row">
                     <button className="primary-btn small" onClick={() => { sendMessage("text", opener); setOpenerOpen(false); }}>{t.send}</button>
-                    <button className="ghost-btn" onClick={() => setOpenerIdx(openerIdx + 1)}>↻</button>
-                    <button className="ghost-btn" onClick={() => setOpenerOpen(false)}>✕</button>
+                    <button className="ghost-btn" aria-label="Next opener" onClick={() => setOpenerIdx(openerIdx + 1)}><Icon name="refresh" size={16} anim="nudge" /></button>
+                    <button className="ghost-btn" aria-label={t.close} onClick={() => setOpenerOpen(false)}><Icon name="close" size={16} /></button>
                   </div>
                 </div>
               )}
               {session.peerOnline === false && !session.ended && (
-                <p className="offline-banner" role="status">{t.buddyOfflineBanner}</p>
+                <p className="offline-banner" role="status"><Icon name="moon" size={15} anim="float" /> {t.buddyOfflineBanner}</p>
               )}
               {status && status !== t.buddyOffline && status !== t.inviteSent && (
                 <p className="status">{status}</p>
@@ -1522,11 +1528,11 @@ export default function UnknownBuddiesApp() {
                         {sticker && <span className={`media-emoji ${sticker.anim}`}>{sticker.emoji}<small>{sticker.label}</small></span>}
                         {m.kind === "meet" && (
                           <span className="meet-card">
-                            <span className="meet-ico">🎥</span>
+                            <span className="meet-ico"><Icon name="video" size={20} /></span>
                             <strong>{t.meetInvite}</strong>
                             <a className="primary-btn small" target="_blank" rel="noreferrer"
                               href={m.text === "new" ? "https://meet.google.com/new" : m.text}>
-                              {t.joinMeet}
+                              <Icon name="video" size={15} /> {t.joinMeet}
                             </a>
                             {m.text !== "new" && (
                               <button className="ghost-btn" onClick={() => {
@@ -1548,12 +1554,12 @@ export default function UnknownBuddiesApp() {
                             </span>
                           );
                         })()}
-                        {mine && session.peerSeenAt >= m.at && <span className="seen"><b>✓✓</b> Seen</span>}
+                        {mine && session.peerSeenAt >= m.at && <span className="seen"><Icon name="check" size={12} /><Icon name="check" size={12} /> Seen</span>}
                       </div>
                       <button className={`react-btn ${identity && m.reactions?.[identity.id] ? "reacted" : ""}`}
                         aria-label={t.reactTitle} title={t.reactTitle}
                         onClick={() => { setReactFor(m.id); setReactSearch(""); setReactVisible(240); }}>
-                        {(identity && m.reactions?.[identity.id]) || "😊"}
+                        {(identity && m.reactions?.[identity.id]) || <Icon name="smile" size={17} anim="nudge" />}
                       </button>
                     </div>
                   );
@@ -1568,7 +1574,7 @@ export default function UnknownBuddiesApp() {
                   <div className="row">
                     <button className="primary-btn small" disabled={Boolean(busy)}
                       onClick={() => sessionAction("friend", { action: "request" })}>
-                      {busy === "friend:request" ? "⏳ …" : t.addFriend}
+                      {busy === "friend:request" ? <Spinner /> : t.addFriend}
                     </button>
                     <button className="ghost-btn" onClick={() => {
                       // Persisted server-side per session: never re-pops
@@ -1586,7 +1592,7 @@ export default function UnknownBuddiesApp() {
                   <div className="row">
                     <button className="primary-btn small" disabled={Boolean(busy)}
                       onClick={() => sessionAction("friend", { action: "accept" })}>
-                      {busy === "friend:accept" ? "⏳ …" : t.addFriend}
+                      {busy === "friend:accept" ? <Spinner /> : t.addFriend}
                     </button>
                     <button className="ghost-btn"
                       onClick={() => sessionAction("friend", { action: "decline" })}>{t.dismiss}</button>
@@ -1601,7 +1607,7 @@ export default function UnknownBuddiesApp() {
                     <div className="react-head">
                       <strong>{t.reactTitle}</strong>
                       <button className="tray-close" aria-label={t.close} onClick={() => setReactFor(null)}>
-                        ✕ {t.close}
+                        <Icon name="close" size={15} /> {t.close}
                       </button>
                     </div>
                     <div className="react-quick">
@@ -1659,19 +1665,19 @@ export default function UnknownBuddiesApp() {
                     <div className="tray-tabs">
                       {(["emoji", "gif", "sticker"] as const).map((tab) => (
                         <button key={tab} className={tray === tab ? "selected" : ""} onClick={() => setTray(tab)}>
-                          {tab === "emoji" ? "😀 Emoji" : tab === "gif" ? "GIF" : "Stickers"}
+                          {tab === "emoji" ? <><Icon name="smile" size={15} /> Emoji</> : tab === "gif" ? "GIF" : "Stickers"}
                         </button>
                       ))}
                     </div>
                     <button className="tray-close" aria-label={t.close} onClick={() => setTray(null)}>
-                      ✕ {t.close}
+                      <Icon name="close" size={15} /> {t.close}
                     </button>
                   </div>
                   <div className="tray-search">
                     <input value={traySearch} onChange={(e) => setTraySearch(e.target.value)}
                       placeholder={tray === "gif" ? t.searchGifs : "Search"} />
                   </div>
-                  {tray === "gif" && <div className="tray-body" style={{ paddingBottom: 0 }}><div className="tray-group">{t.banglaGifs}<span className="count-pill">{filteredGifs.length}</span></div></div>}
+                  {tray === "gif" && <div className="tray-body" style={{ paddingBottom: 0 }}><div className="tray-group"><Icon name="film" size={15} /> {t.banglaGifs}<span className="count-pill">{filteredGifs.length}</span></div></div>}
                   <div className="tray-body"><div className={tray === "gif" ? "gif-grid" : tray === "sticker" ? "sticker-grid" : "tray-grid"}>
                     {tray === "emoji" && EMOJIS.map((e) => (
                       <button key={e} className="tray-emoji" onClick={() => setInput(input + e)}>{e}</button>
@@ -1698,21 +1704,21 @@ export default function UnknownBuddiesApp() {
               <div className="chat-actions">
                 {!session.friendChat && (
                   <button className="next-btn" disabled={Boolean(busy)}
-                    onClick={() => endChat(true)}>{busy ? "⏳ …" : `${t.next} ⏭`}</button>
+                    onClick={() => endChat(true)}>{busy ? <Spinner /> : <>{t.next} <Icon name="skip" size={15} /></>}</button>
                 )}
                 <button className="danger" disabled={Boolean(busy)} onClick={() => endChat(false)}>
-                  {busy === "end:" ? "⏳ …" : session.friendChat ? t.endDiscussion : t.end}
+                  {busy === "end:" ? <Spinner /> : session.friendChat ? t.endDiscussion : t.end}
                 </button>
               </div>
 
               <form className="composer" onSubmit={(e) => { e.preventDefault(); sendMessage("text", input); }}>
                 <button type="button" className={`expr-btn ${tray ? "open" : ""}`} aria-label="Emoji / GIF tray"
                   onClick={() => setTray(tray ? null : "emoji")}>
-                  {tray ? "✕" : "😊"}
+                  {tray ? <Icon name="close" size={20} /> : <Icon name="smile" size={21} anim="nudge" />}
                 </button>
                 <input value={input} onChange={(e) => onInputChange(e.target.value)}
                   placeholder={t.placeholder} maxLength={1000} />
-                <button type="submit" className="send-btn" aria-label={t.send}>➤</button>
+                <button type="submit" className="send-btn" aria-label={t.send}><Icon name="send" size={19} anim="nudge" /></button>
               </form>
               </div>
             </section>
@@ -1721,20 +1727,20 @@ export default function UnknownBuddiesApp() {
           {screen === "ended" && (
             <section className="screen">
               <div className="ended">
-                <div className="big-orb">🫧</div>
+                <div className="big-orb"><BrandMark size={44} /></div>
                 {session?.endReason === "time_expired" ? (
                   <>
                     <h2>{t.discussionEndedTitle}</h2>
                     <p>{t.discussionEndedBody}</p>
                     <button className="start-btn" onClick={() => { dismissEnded(); setModal("friends"); loadFriends(); }}>
-                      🤝 {t.inviteAgain}
+                      <Icon name="users" size={17} /> {t.inviteAgain}
                     </button>
                   </>
                 ) : (
                   <>
                     <h2>{t.ended}</h2>
                     <p>{uiLang === "bn" ? "চ্যাটটি মুছে গেছে। আরেকজন বন্ধুর সাথে নতুন করে শুরু করুন।" : "That chat is gone, as it should be. Start fresh with another buddy."}</p>
-                    <button className="start-btn" onClick={() => { dismissEnded(); startRequest(); }}>{t.again} →</button>
+                    <button className="start-btn" onClick={() => { dismissEnded(); startRequest(); }}>{t.again} <Icon name="arrowRight" size={17} /></button>
                   </>
                 )}
                 <button className="cancel-btn" onClick={() => { dismissEnded(); setScreen("home"); }}>{t.home}</button>
@@ -1746,8 +1752,8 @@ export default function UnknownBuddiesApp() {
             <section className="screen">
               <div className="wall-scroll">
               <div className="row space-between">
-                <h2>{t.wallTitle}</h2>
-                <button className="ghost-btn" onClick={() => setScreen("home")}>✕ {t.close}</button>
+                <h2><Icon name="heart" size={22} anim="pulse" /> {t.wallTitle}</h2>
+                <button className="ghost-btn" onClick={() => setScreen("home")}><Icon name="close" size={15} /> {t.close}</button>
               </div>
               <div className="wall-compose">
               <form className="row" onSubmit={(e) => { e.preventDefault(); submitWallPost(); }}>
@@ -1762,7 +1768,7 @@ export default function UnknownBuddiesApp() {
                   <p>{p.text}</p>
                   <div className="muted small">— {p.authorCode} · {new Date(p.at).toLocaleString()}</div>
                   {p.replies.map((r) => (
-                    <div key={r.id} className="wall-reply">💬 {r.text} <span className="muted small">— {r.authorCode}</span></div>
+                    <div key={r.id} className="wall-reply"><Icon name="message" size={13} /> {r.text} <span className="muted small">— {r.authorCode}</span></div>
                   ))}
                   <form className="row" onSubmit={(e) => { e.preventDefault(); submitWallReply(p.id); }}>
                     <input value={replyText[p.id] || ""}
@@ -1814,12 +1820,12 @@ export default function UnknownBuddiesApp() {
             <div className="sheet-grab" aria-hidden="true" />
             <div className="modal-top">
               <h3>
-                {modal === "board" && `📋 ${t.liveBoard}`}
-                {modal === "skills" && `🛠 ${t.mySkills}`}
-                {modal === "mode" && `${modeDef.emoji} ${t.mode}`}
-                {modal === "friends" && `🤝 ${t.myFriends}`}
+                {modal === "board" && <><Icon name="clipboard" size={19} /> {t.liveBoard}</>}
+                {modal === "skills" && <><Icon name="tool" size={19} /> {t.mySkills}</>}
+                {modal === "mode" && <><ModeIcon modeId={modeDef.id} size={19} /> {t.mode}</>}
+                {modal === "friends" && <><Icon name="users" size={19} /> {t.myFriends}</>}
               </h3>
-              <button className="modal-close" aria-label={t.close} onClick={() => setModal(null)}>✕</button>
+              <button className="modal-close" aria-label={t.close} onClick={() => setModal(null)}><Icon name="close" size={18} /></button>
             </div>
 
             {modal === "board" && (
@@ -1834,7 +1840,7 @@ export default function UnknownBuddiesApp() {
                   </button>
                   {MODES.filter((m) => m.id !== "kindness-wall").map((m) => (
                     <button key={m.id} className={boardModeFilter === m.id ? "on" : ""}
-                      onClick={() => setBoardModeFilter(m.id)}>{m.emoji} {m[uiLang]}</button>
+                      onClick={() => setBoardModeFilter(m.id)}><ModeIcon modeId={m.id} size={14} /> {m[uiLang]}</button>
                   ))}
                 </div>
                 <div className="board-list">
@@ -1848,14 +1854,14 @@ export default function UnknownBuddiesApp() {
                           setMode(m.id); setRole(m.roles[0].id); setTopic(b.skill); setCustomTopic("");
                           startRequest({ mode: m.id, role: m.roles[0].id, topic: b.skill });
                         }}>
-                        <span className="b-icon">💡</span>
+                        <span className="b-icon"><Icon name="spark" size={18} anim="pulse" /></span>
                         <span><span className="b-name">{b.skill}</span>
-                        <span className="b-meta"><span className="on">🟢 {b.online} {t.helpersOnline}</span> · <span className="wait">⏳ {b.waiting} {t.awaiting}</span>{(b.listed || 0) > 0 && <> · <span className="wait">⚪ {b.listed} {t.listedNotAvail}</span></>}</span></span>
-                        <span className="board-verb">{t.privateBadge}</span>
+                        <span className="b-meta"><span className="on"><span className="live-dot-sm" /> {b.online} {t.helpersOnline}</span> · <span className="wait"><Icon name="clock" size={12} /> {b.waiting} {t.awaiting}</span>{(b.listed || 0) > 0 && <> · <span className="wait"><span className="live-dot-sm offline" /> {b.listed} {t.listedNotAvail}</span></>}</span></span>
+                        <span className="board-verb"><Icon name="lock" size={12} /> {t.privateBadge}</span>
                       </button>
                       {(b.friends || []).map((bf) => (
                         <div key={bf.friendId} className="board-friend-row">
-                          <span className="friend-badge">{t.friendBadge}</span>
+                          <span className="friend-badge"><Icon name="userCheck" size={13} /> {t.friendBadge}</span>
                           <span className="board-friend-code">{bf.code}</span>
                           {/* Already friends: direct Invite only, no
                               friend-request option. */}
@@ -1863,8 +1869,8 @@ export default function UnknownBuddiesApp() {
                             disabled={Boolean(inviteStates[bf.friendId])}
                             onClick={() => inviteFriend(bf.friendId)}>
                             {inviteStates[bf.friendId] === "inviting" ? t.inviting
-                              : inviteStates[bf.friendId] === "sent" ? t.invitationSent
-                              : t.invite}
+                              : inviteStates[bf.friendId] === "sent" ? <><Icon name="check" size={14} /> {t.invitationSent}</>
+                              : <><Icon name="send" size={14} /> {t.invite}</>}
                           </button>
                         </div>
                       ))}
@@ -1882,7 +1888,7 @@ export default function UnknownBuddiesApp() {
                 <button className="primary-btn small" onClick={() =>
                   openGate("private", () => setModal("skills"))}>{t.ageTitle}</button>
                 <button className="ghost-btn" onClick={() => { setModal(null); openWall(); }}>
-                  💛 {t.wallInstead}
+                  <Icon name="heart" size={17} anim="pulse" /> {t.wallInstead}
                 </button>
               </div>
             )}
@@ -1890,7 +1896,7 @@ export default function UnknownBuddiesApp() {
               <>
                 <p className="muted small">{t.skillsHint}</p>
                 {skills.length > 0 && !available && (
-                  <p className="status">{t.listedNotAvailable}</p>
+                  <p className="status"><Icon name="alert" size={15} /> {t.listedNotAvailable}</p>
                 )}
                 <label className={`avail-toggle ${available ? "on" : ""}`}>
                   <input type="checkbox" checked={available}
@@ -1927,7 +1933,7 @@ export default function UnknownBuddiesApp() {
                     {skills.filter((s) => !PRESET_SKILLS.includes(s)).map((sk) => (
                       <button key={sk} className="chip selected"
                         onClick={() => saveSkills(skills.filter((s) => s !== sk), available)}>
-                        {sk} ✕
+                        {sk} <Icon name="close" size={13} />
                       </button>
                     ))}
                   </div>
@@ -1936,7 +1942,7 @@ export default function UnknownBuddiesApp() {
                   <button className="primary-btn" onClick={() => {
                     saveSkills(skills, available);
                     setModal(null);
-                  }}>✓ {t.done}</button>
+                  }}><Icon name="check" size={16} /> {t.done}</button>
                 </div>
               </>
             )}
@@ -1960,11 +1966,11 @@ export default function UnknownBuddiesApp() {
                       title={`${modeWaiting[m.id] || 0} ${t.findingNow}`}
                       aria-label={`${modeWaiting[m.id] || 0} ${t.findingNow}`}>{modeWaiting[m.id] || 0}</span>
                     <span className={`phase-badge phase-${m.phase}`}>{phaseLabel(m.phase)}</span>
-                    <span className="age-badge">{isPrivateMode(m.id) ? t.privateBadge : t.publicBadge}</span>
-                    <span className="mi">{m.emoji}</span>
+                    <span className="age-badge"><Icon name={isPrivateMode(m.id) ? "lock" : "globe"} size={12} /> {isPrivateMode(m.id) ? t.privateBadge : t.publicBadge}</span>
+                    <span className="mi"><ModeIcon modeId={m.id} size={26} /></span>
                     <span className="mn">{m[uiLang]}</span>
                     <span className="md">{uiLang === "bn" ? m.taglineBn : m.taglineEn}</span>
-                    {modeWaiting[m.id] ? <span className="mode-live">🟢 <span>⏳ {modeWaiting[m.id]} {t.waiting}</span></span> : null}
+                    {modeWaiting[m.id] ? <span className="mode-live"><span className="live-dot-sm" /> <span><Icon name="clock" size={12} /> {modeWaiting[m.id]} {t.waiting}</span></span> : null}
                   </button>
                 ))}
               </div>
@@ -1977,13 +1983,13 @@ export default function UnknownBuddiesApp() {
                 <button className="primary-btn small" onClick={() =>
                   openGate("private", () => { setModal("friends"); loadFriends(); })}>{t.ageTitle}</button>
                 <button className="ghost-btn" onClick={() => { setModal(null); openWall(); }}>
-                  💛 {t.wallInstead}
+                  <Icon name="heart" size={17} anim="pulse" /> {t.wallInstead}
                 </button>
               </div>
             )}
             {modal === "friends" && canUsePrivate(ageBand) && (
               <>
-                <p className="muted small friends-how">🤝 {t.friendsHow}</p>
+                <p className="muted small friends-how"><Icon name="users" size={14} /> {t.friendsHow}</p>
                 {identity && <p className="muted small">{uiLang === "bn" ? "আপনার বন্ধু কোড" : "Your buddy code"}: <code>{identity.code}</code></p>}
                 {friends.length === 0 && <p className="muted">{t.noFriends}</p>}
                 {friends.map((f) => (
@@ -1991,14 +1997,14 @@ export default function UnknownBuddiesApp() {
                     <div>
                       <strong>{f.nickname || f.friendCode}</strong>
                       <div className="muted small">
-                        {f.online ? "🟢 Online" : "⚪ Offline"} · {f.friendCode} · {modeById(f.metMode)?.[uiLang] || f.metMode} · {f.metTopic}
+                        <><span className={`live-dot-sm ${f.online ? "" : "offline"}`} /> {f.online ? "Online" : "Offline"}</> · {f.friendCode} · {modeById(f.metMode)?.[uiLang] || f.metMode} · {f.metTopic}
                       </div>
                     </div>
                     <button className={`ghost-btn invite-btn ${inviteStates[f.friendId] || ""}`}
                       disabled={Boolean(inviteStates[f.friendId])}
                       onClick={() => inviteFriend(f.friendId)}>{inviteStates[f.friendId] === "inviting" ? t.inviting
-                        : inviteStates[f.friendId] === "sent" ? t.invitationSent
-                        : t.invite}</button>
+                        : inviteStates[f.friendId] === "sent" ? <><Icon name="check" size={14} /> {t.invitationSent}</>
+                        : <><Icon name="send" size={14} /> {t.invite}</>}</button>
                     <button className="ghost-btn" onClick={async () => {
                       const nickname = window.prompt(t.nickname, f.nickname || "");
                       if (nickname === null) return;
@@ -2006,7 +2012,7 @@ export default function UnknownBuddiesApp() {
                         method: "POST", body: JSON.stringify({ friendId: f.friendId, nickname }),
                       });
                       loadFriends();
-                    }}>✏️</button>
+                    }} aria-label={t.nickname}><Icon name="edit" size={15} /></button>
                     <button className="ghost-btn danger" onClick={async () => {
                       await api("/api/friends", {
                         method: "DELETE", body: JSON.stringify({ friendId: f.friendId }),
@@ -2024,7 +2030,7 @@ export default function UnknownBuddiesApp() {
       {thankYou !== null && (
         <div className="modal-backdrop" onClick={() => setThankYou(null)}>
           <div className="modal center" onClick={(e) => e.stopPropagation()}>
-            <div className="big-emoji">💛</div>
+            <div className="big-emoji"><Icon name="heart" size={52} anim="pulse" /></div>
             <h3>{t.thankYouTitle}</h3>
             <p>{t.thankYouBody}</p>
             <button className="primary-btn small" onClick={() => setThankYou(null)}>OK</button>
@@ -2035,7 +2041,7 @@ export default function UnknownBuddiesApp() {
       {inviteFrom && canUsePrivate(ageBand) && (
         <div className="modal-backdrop">
           <div className="modal center">
-            <p>🤝 <strong>{inviteFrom.fromCode}</strong> {t.inviteFrom}</p>
+            <p><Icon name="users" size={16} /> <strong>{inviteFrom.fromCode}</strong> {t.inviteFrom}</p>
             <div className="row center-row">
               <button className="primary-btn small" onClick={async () => {
                 try {
@@ -2061,15 +2067,15 @@ export default function UnknownBuddiesApp() {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" aria-hidden="true" />
             <div className="modal-top">
-              <h3>🎥 Google Meet</h3>
-              <button className="modal-close" aria-label={t.close} onClick={() => setMeetOpen(false)}>✕</button>
+              <h3><Icon name="video" size={19} /> Google Meet</h3>
+              <button className="modal-close" aria-label={t.close} onClick={() => setMeetOpen(false)}><Icon name="close" size={18} /></button>
             </div>
-            <p className="muted small">⚠️ {t.meetWarn}</p>
+            <p className="muted small"><Icon name="alert" size={14} /> {t.meetWarn}</p>
             <button className="primary-btn" onClick={() => {
               window.open("https://meet.google.com/new", "_blank", "noopener");
               setMeetOpen(false);
               sendMessage("meet", "new");
-            }}>{t.createMeet}</button>
+            }}><Icon name="plus" size={16} /> {t.createMeet}</button>
             <p className="muted small">
               {uiLang === "bn"
                 ? "একই রুমে থাকতে, Meet খুলে আসল লিংকটি নিচে পেস্ট করে পাঠান।"
@@ -2097,16 +2103,16 @@ export default function UnknownBuddiesApp() {
             onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" aria-hidden="true" />
             <div className="modal-top">
-              <h3>🛡️ {t.ageTitle}</h3>
+              <h3><Icon name="shield" size={19} /> {t.ageTitle}</h3>
               <button className="modal-close" aria-label={t.close}
-                onClick={() => setGatePurpose(null)}>✕</button>
+                onClick={() => setGatePurpose(null)}><Icon name="close" size={18} /></button>
             </div>
             <p className="muted small">{t.ageNote}</p>
             <div className="age-choices" role="group" aria-label={t.ageTitle}>
               <button className={`age-choice ${gateBand === "14-17" ? "selected" : ""}`}
-                onClick={() => setGateBand("14-17")}>🌱 {t.age14}</button>
+                onClick={() => setGateBand("14-17")}><Icon name="heart" size={16} /> {t.age14}</button>
               <button className={`age-choice ${gateBand === "18+" ? "selected" : ""}`}
-                onClick={() => setGateBand("18+")}>🔞 {t.age18}</button>
+                onClick={() => setGateBand("18+")}><Icon name="lock" size={16} /> {t.age18}</button>
             </div>
             <label className={`confirm-card ${gateRules ? "checked" : ""}`}>
               <input type="checkbox" checked={gateRules}
@@ -2124,7 +2130,7 @@ export default function UnknownBuddiesApp() {
                   } catch (err) {
                     setStatus(err instanceof Error ? err.message : SESSION_START_ERROR);
                   }
-                }}>💛 {t.wallInstead}</button>
+                }}><Icon name="heart" size={17} anim="pulse" /> {t.wallInstead}</button>
               </div>
             ) : (
               <button className="primary-btn" disabled={!gateBand || !gateRules}
@@ -2139,7 +2145,7 @@ export default function UnknownBuddiesApp() {
                   } catch (err) {
                     setStatus(err instanceof Error ? err.message : "Age confirmation failed.");
                   }
-                }}>{t.continueBtn} →</button>
+                }}>{t.continueBtn} <Icon name="arrowRight" size={16} /></button>
             )}
           </div>
         </div>
@@ -2149,8 +2155,8 @@ export default function UnknownBuddiesApp() {
         <div className="modal-backdrop" onClick={() => setReportOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" aria-hidden="true" />
-            <div className="modal-top"><h3>🚩 {t.report}</h3>
-              <button className="modal-close" aria-label={t.close} onClick={() => setReportOpen(false)}>✕</button></div>
+            <div className="modal-top"><h3><Icon name="flag" size={19} /> {t.report}</h3>
+              <button className="modal-close" aria-label={t.close} onClick={() => setReportOpen(false)}><Icon name="close" size={18} /></button></div>
             {["harassment", "sexual", "spam", "personal-info", "threats", "suspected-minor", "self-harm", "other"].map((r) => (
               <button key={r} className="report-reason" onClick={async () => {
                 await api("/api/report", {

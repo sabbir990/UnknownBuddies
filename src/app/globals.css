@@ -838,3 +838,30 @@ a { color: var(--a2); }
 .invite-btn.sent { background: color-mix(in srgb, var(--green) 22%, transparent); border-color: color-mix(in srgb, var(--green) 55%, transparent); color: #bbf7d0; opacity: 1; }
 .invite-btn:disabled { cursor: default; }
 @keyframes invite-pulse { 50% { transform: scale(1.05); } }
+
+/* ---------------------------------------------------------- UI icons (react-icons) */
+.ui-icon { display: inline-block; vertical-align: -0.18em; flex: none; }
+button .ui-icon, .status-chip .ui-icon, .age-badge .ui-icon, .board-verb .ui-icon,
+.friend-badge .ui-icon, .phase-badge .ui-icon, .session-pill .ui-icon,
+.notified-chip .ui-icon, .listed-chip .ui-icon { vertical-align: -0.22em; }
+.tile-icon .ui-icon, .role-badge .ui-icon, .b-icon .ui-icon, .mi .ui-icon,
+.bell .ui-icon, .chat-avatar .ui-icon, .m-orb .ui-icon { vertical-align: middle; }
+.brand-mark { display: block; }
+.logo-orb, .mini-orb, .big-orb { display: grid; place-items: center; }
+.icon-btn { display: inline-grid; place-items: center; position: relative; }
+.send-btn, .expr-btn { display: grid; place-items: center; }
+@keyframes icon-spin { to { transform: rotate(360deg); } }
+@keyframes icon-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+@keyframes icon-ring { 0%,100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 40% { transform: rotate(-12deg); } 60% { transform: rotate(8deg); } 80% { transform: rotate(-6deg); } }
+@keyframes icon-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.icon-anim-spin { animation: icon-spin .9s linear infinite; }
+.icon-anim-pulse { animation: icon-pulse 1.8s ease-in-out infinite; }
+.icon-anim-ring { transform-origin: top center; animation: icon-ring 2.2s ease-in-out infinite; }
+.icon-anim-float { animation: icon-float 2.6s ease-in-out infinite; }
+button:hover .icon-anim-nudge, button:focus-visible .icon-anim-nudge { transform: translateX(2px) scale(1.08); }
+.icon-anim-nudge { transition: transform .18s var(--ease); }
+button:active .ui-icon { transform: scale(.92); }
+.reduced-motion .ui-icon { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-icon { animation: none !important; transition: none !important; }
+}

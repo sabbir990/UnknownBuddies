@@ -58,7 +58,6 @@ export function scopesCompatible(
 export type ModePhase = "launch" | "next" | "later";
 export interface ModeDef {
   id: string;
-  emoji: string;
   en: string;
   bn: string;
   phase: ModePhase;
@@ -72,7 +71,7 @@ export interface ModeDef {
 
 export const MODES: ModeDef[] = [
   {
-    id: "help-exchange", emoji: "🆘", en: "Help Exchange", bn: "সাহায্য বিনিময়", phase: "launch",
+    id: "help-exchange", en: "Help Exchange", bn: "সাহায্য বিনিময়", phase: "launch",
     roles: [
       { id: "seeker", en: "I need help", bn: "আমার সাহায্য দরকার" },
       { id: "helper", en: "I can help", bn: "আমি সাহায্য করতে পারি" },
@@ -82,7 +81,7 @@ export const MODES: ModeDef[] = [
     taglineBn: "সাহায্য চান, অথবা সাহায্য করুন — একবারে একজন বন্ধুর সাথে।",
   },
   {
-    id: "study-together", emoji: "📚", en: "Study Together", bn: "একসাথে পড়াশোনা", phase: "launch",
+    id: "study-together", en: "Study Together", bn: "একসাথে পড়াশোনা", phase: "launch",
     roles: [
       { id: "focus", en: "I want focus company", bn: "মনোযোগের সঙ্গী চাই" },
       { id: "partner", en: "I'll study alongside", bn: "আমি পাশে পড়ব" },
@@ -92,7 +91,7 @@ export const MODES: ModeDef[] = [
     taglineBn: "নীরব মনোযোগ, ভাগ করা টাইমার, দায়িত্বের সঙ্গী।",
   },
   {
-    id: "skill-swap", emoji: "🔁", en: "Skill Swap", bn: "দক্ষতা বিনিময়", phase: "next",
+    id: "skill-swap", en: "Skill Swap", bn: "দক্ষতা বিনিময়", phase: "next",
     roles: [
       { id: "learner", en: "I want to learn", bn: "আমি শিখতে চাই" },
       { id: "teacher", en: "I can teach", bn: "আমি শেখাতে পারি" },
@@ -102,7 +101,7 @@ export const MODES: ModeDef[] = [
     taglineBn: "যা জানেন শেখান, যা জানেন না শিখুন।",
   },
   {
-    id: "mock-interview", emoji: "🎤", en: "Mock Interview", bn: "মক ইন্টারভিউ", phase: "next",
+    id: "mock-interview", en: "Mock Interview", bn: "মক ইন্টারভিউ", phase: "next",
     roles: [
       { id: "candidate", en: "Interview me", bn: "আমার ইন্টারভিউ নিন" },
       { id: "interviewer", en: "I'll interview", bn: "আমি ইন্টারভিউ নেব" },
@@ -112,7 +111,7 @@ export const MODES: ModeDef[] = [
     taglineBn: "আসল প্যানেলের আগে একজন বন্ধুর সাথে অনুশীলন করুন।",
   },
   {
-    id: "newcomer-buddy", emoji: "🧭", en: "Newcomer Buddy", bn: "নতুনদের বন্ধু", phase: "later",
+    id: "newcomer-buddy", en: "Newcomer Buddy", bn: "নতুনদের বন্ধু", phase: "later",
     roles: [
       { id: "newcomer", en: "I'm new here", bn: "আমি এখানে নতুন" },
       { id: "guide", en: "I know this place", bn: "আমি এই জায়গা চিনি" },
@@ -122,7 +121,7 @@ export const MODES: ModeDef[] = [
     taglineBn: "নতুন জায়গা, নতুন চাকরি — যিনি বোঝেন তার সাথে কথা বলুন।",
   },
   {
-    id: "ask-a-local", emoji: "📍", en: "Ask a Local", bn: "স্থানীয়কে জিজ্ঞাসা", phase: "later",
+    id: "ask-a-local", en: "Ask a Local", bn: "স্থানীয়কে জিজ্ঞাসা", phase: "later",
     roles: [
       { id: "asker", en: "I have a question", bn: "আমার প্রশ্ন আছে" },
       { id: "local", en: "I'm a local", bn: "আমি স্থানীয়" },
@@ -132,7 +131,7 @@ export const MODES: ModeDef[] = [
     taglineBn: "যারা সত্যিই সেখানে থাকেন, তাদের কাছ থেকে আসল উত্তর।",
   },
   {
-    id: "kindness-wall", emoji: "💛", en: "Kindness Wall", bn: "দয়ার দেয়াল", phase: "later",
+    id: "kindness-wall", en: "Kindness Wall", bn: "দয়ার দেয়াল", phase: "later",
     roles: [
       { id: "poster", en: "Share a kind note", bn: "দয়ার বার্তা লিখুন" },
       { id: "reader", en: "Read & reply", bn: "পড়ুন ও উত্তর দিন" },
