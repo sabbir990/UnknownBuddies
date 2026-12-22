@@ -50,6 +50,13 @@ describe("color contrast", () => {
     }
   });
 
+  it("keeps the seen/sent receipt bright, not gloomy faint", () => {
+    // User report 2026-12-22: seen text too gloomy to read. It must use
+    // the bright sky text colour (AA-checked above) and bold weight.
+    expect(css).toMatch(/\.seen \{[^}]*font-weight: 700;[^}]*color: var\(--sky-text\)/);
+    expect(css).not.toMatch(/\.seen \{[^}]*var\(--faint\)/);
+  });
+
   it("keeps white button labels readable on the primary gradient", () => {
     const stops = css.match(/--grad: linear-gradient\(120deg, (#[0-9a-f]{6}), (#[0-9a-f]{6}) 58%, (#[0-9a-f]{6})\)/);
     expect(stops).not.toBeNull();
