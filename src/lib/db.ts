@@ -53,6 +53,12 @@ export interface Db {
   addWallPost(post: Omit<WallPost, "replies">): Promise<void>;
   listWallPosts(limit: number): Promise<WallPost[]>;
   addWallReply(postId: string, reply: WallPost["replies"][number] & { authorId: string }): Promise<boolean>;
+  /** Server-only key/value settings (e.g. Google Meet refresh token).
+   *  Never exposed through any API response. */
+  getSetting(key: string): Promise<string | null>;
+  /** Atomic: stores only if absent. Returns false if already present. */
+  setSettingIfAbsent(key: string, value: string): Promise<boolean>;
+  deleteSetting(key: string): Promise<void>;
 }
 
 // ------------------------------------------------------------ in-memory
@@ -64,6 +70,7 @@ class MemoryDb implements Db {
   reports: ReportRow[] = [];
   feedback: FeedbackRow[] = [];
   wall: WallPost[] = [];
+  settings = new Map<string, string>();
 
   private pairKey(a: string, b: string) { return [a, b].sort().join("|"); }
 
@@ -132,6 +139,13 @@ class MemoryDb implements Db {
     post.replies.push(reply);
     return true;
   }
+  async getSetting(key: string) { return this.settings.get(key) ?? null; }
+  async setSettingIfAbsent(key: string, value: string) {
+    if (this.settings.has(key)) return false;
+    this.settings.set(key, value);
+    return true;
+  }
+  async deleteSetting(key: string) { this.settings.delete(key); }
 }
 
 // ------------------------------------------------------------ postgres
@@ -180,6 +194,10 @@ class PostgresDb implements Db {
           CREATE TABLE IF NOT EXISTS wall_posts (
             id TEXT PRIMARY KEY, author_id TEXT NOT NULL, author_code TEXT NOT NULL,
             text TEXT NOT NULL, created_at BIGINT NOT NULL)`;
+        await sql`
+          CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY, value TEXT NOT NULL,
+            created_at BIGINT NOT NULL)`;
         await sql`
           CREATE TABLE IF NOT EXISTS wall_replies (
             id TEXT PRIMARY KEY, post_id TEXT NOT NULL REFERENCES wall_posts(id) ON DELETE CASCADE,
@@ -375,6 +393,24 @@ class PostgresDb implements Db {
     await sql`INSERT INTO wall_replies (id, post_id, author_id, author_code, text, created_at)
       VALUES (${reply.id}, ${postId}, ${reply.authorId}, ${reply.authorCode}, ${reply.text}, ${reply.at})`;
     return true;
+  }
+  async getSetting(key: string) {
+    const sql = await this.sql();
+    const rows = await sql`SELECT value FROM app_settings WHERE key = ${key}`;
+    const r = rows[0] as Record<string, unknown> | undefined;
+    return r ? String(r.value) : null;
+  }
+  async setSettingIfAbsent(key: string, value: string) {
+    const sql = await this.sql();
+    const rows = await sql`
+      INSERT INTO app_settings (key, value, created_at)
+      VALUES (${key}, ${value}, ${Date.now()})
+      ON CONFLICT (key) DO NOTHING RETURNING key`;
+    return rows.length > 0;
+  }
+  async deleteSetting(key: string) {
+    const sql = await this.sql();
+    await sql`DELETE FROM app_settings WHERE key = ${key}`;
   }
 }
 

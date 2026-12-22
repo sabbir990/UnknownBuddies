@@ -5,9 +5,13 @@ Google Calendar API (`conferenceData.createRequest`, hangoutsMeet). This works
 with the consumer Gmail mother account; the Meet REST API `spaces.create`
 needs Google Workspace, so it is not used. Free, no billing.
 
+Authorization happens in the browser — no secrets in chat. The refresh token
+is stored server-side only (durable DB settings), never displayed or logged,
+and can never be overwritten by a later authorization attempt. Only
+unknownbuddies.parent@gmail.com can connect it (verified server-side).
+
 Do every step signed in as **unknownbuddies.parent@gmail.com** only.
-Never paste the client secret or refresh token in chat — they go straight
-into Vercel.
+Never paste the client secret in chat — it goes straight into Vercel.
 
 1. Go to https://console.cloud.google.com — create a project named
    `UnknownBuddy` (no billing needed).
@@ -16,34 +20,42 @@ into Vercel.
    - User type / Audience: **External**
    - App name: `UnknownBuddy`, support email + developer email:
      unknownbuddies.parent@gmail.com
-   - Scopes: add only `https://www.googleapis.com/auth/calendar.events`
+   - Homepage URL: `https://unknownbuddies.web.app`
+   - Privacy policy URL: `https://unknownbuddies.web.app/privacy`
+   - Scopes: add `https://www.googleapis.com/auth/calendar.events`
      ("See and edit events on all your calendars" — used only to create the
-     temporary event that mints the Meet room, then delete it)
+     temporary event that mints the Meet room, then delete it). The app also
+     requests `openid` + `email` at authorization time, only to verify the
+     authorizing account is the mother account before storing anything.
    - **Publish the app** (Audience -> Publish app -> Confirm). Important:
      while it stays in "Testing", refresh tokens expire after 7 days.
      Published-but-unverified is fine for your own account; Google will show
      an "unverified app" warning during approval — that is expected.
 4. APIs & Services -> Credentials -> Create credentials -> OAuth client ID:
-   - Application type: **Desktop app**, name `UnknownBuddy Meet`
+   - Application type: **Web application** (not Desktop), name
+     `UnknownBuddy Meet`
+   - Authorized redirect URI (exact):
+     `https://unknownbuddies.vercel.app/api/google-meet/callback`
    - Copy the Client ID and Client secret (keep them private).
-5. On your computer, in the repo folder, run (paste your values in place of
-   the dots — in your terminal only):
-   ```
-   GOOGLE_MEET_CLIENT_ID=... GOOGLE_MEET_CLIENT_SECRET=... node scripts/google-meet-oauth.mjs
-   ```
-   (Windows PowerShell: set them with `$env:GOOGLE_MEET_CLIENT_ID="..."` first.)
-6. Open the URL the script prints, choose unknownbuddies.parent@gmail.com,
-   click Advanced -> "Go to UnknownBuddy (unsafe)" if the unverified warning
-   appears, then Allow.
-7. The script prints the refresh token in your terminal.
-8. Vercel -> project `unknownbuddies` -> Settings -> Environment Variables:
+5. Vercel -> project `unknownbuddies` -> Settings -> Environment Variables:
    add for **Production**:
    - `GOOGLE_MEET_CLIENT_ID`
    - `GOOGLE_MEET_CLIENT_SECRET`
-   - `GOOGLE_MEET_REFRESH_TOKEN`
-9. Redeploy the latest deployment in Vercel (Deployments -> ... -> Redeploy).
-10. Test: two windows, match, Meet -> red **Send Meet link** -> one Join card
-    appears for both -> both Join -> same room.
+   (No refresh-token env var needed — the browser flow stores it
+   server-side. `GOOGLE_MEET_REFRESH_TOKEN` is still honored if set, and
+   `GOOGLE_MEET_REDIRECT_URI` can override the callback URI if the API
+   origin ever changes.)
+6. Redeploy the latest deployment in Vercel (Deployments -> ... -> Redeploy).
+7. Visit https://unknownbuddies.vercel.app/api/google-meet/start
+   - Approve as unknownbuddies.parent@gmail.com. Click Advanced ->
+     "Go to UnknownBuddy (unsafe)" if the unverified warning appears,
+     then Allow.
+   - You should land on "Google Meet connected — close this tab".
+   - Visiting the start link again says "already connected" and changes
+     nothing; the stored token cannot be overwritten.
+8. Test: two windows, match, Meet -> red **Send Meet link** -> one Join card
+   appears for both -> both Join -> same room.
 
-Until step 9 is done, the red button shows "Meet is being set up" and sends
-nothing — no fake links.
+Until step 7 is done, the red button shows "Meet is being set up" and sends
+nothing — no fake links. The start link likewise shows a "being set up"
+page until steps 5–6 are done.

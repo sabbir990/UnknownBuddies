@@ -9,7 +9,10 @@ import { containsSevereAbuse, filterPersonalInfo } from "@shared/filter";
 import { boardCounts, matchingBuddies, notifyHint, requestView } from "./board";
 import { getDb } from "./db";
 import { sendFeedbackEmail, validateFeedback } from "./feedback";
-import { MeetNotConfiguredError, createGoogleMeetRoom } from "./google-meet";
+import {
+  MeetNotConfiguredError, createGoogleMeetRoom,
+  handleGoogleMeetCallback, handleGoogleMeetStart,
+} from "./google-meet";
 import {
   detectCountry, error, hashToken, json, newBuddyCode, newId,
   readJson, requireAuth, str, type AuthedUser,
@@ -870,6 +873,15 @@ export async function handleApi(req: Request, parts: string[]): Promise<Response
   const [head, arg, sub] = parts;
 
   if (head === "identity" && method === "POST") return handleIdentity(req);
+  // One-time Google Meet authorization (mother account, browser flow).
+  // Unauthenticated by design: state HMAC + mother-email verification +
+  // refuse-overwrite guard it; token is stored server-side only.
+  if (head === "google-meet" && arg === "start" && method === "GET") {
+    return handleGoogleMeetStart(req);
+  }
+  if (head === "google-meet" && arg === "callback" && method === "GET") {
+    return handleGoogleMeetCallback(req);
+  }
   if (head === "public" && method === "GET") {
     const viewer = await requireAuth(req).catch(() => null);
     const state = await readState();
