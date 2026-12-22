@@ -81,13 +81,13 @@ export interface SessionRec {
   bTypingUntil: number;
   seenByA: number;
   seenByB: number;
-  /** ONE shared Google Meet link for this chat. First valid link wins;
-   *  both buddies join this exact room. Never replaced in-session. */
+  /** ONE shared video-room link for this chat (instant Jitsi room).
+   *  First link wins; both buddies join this exact room. A legacy
+   *  Google Meet link may be replaced once by an instant room. */
   meetLink?: string;
   meetBy?: string;
   meetAt?: number;
-  /** In-flight server room creation claim, so concurrent red-button
-   *  clicks create ONE Google room, not one per buddy. */
+  /** Legacy in-flight Google room creation claim (dormant). */
   meetClaimId?: string;
   meetClaimAt?: number;
 }
@@ -337,14 +337,15 @@ export function activeFriendDiscussion(
   return active[0] || null;
 }
 
-/** Claim the session's single shared Meet link. Returns the winning link
- *  and whether this call created it. Call inside mutate() so CAS makes
- *  concurrent claims race-safe: the loser retries, sees meetLink set,
- *  and reuses the winner instead of creating a second room/message. */
+/** Claim the session's single shared video-room link. Returns the
+ *  winning link and whether this call created it. Call inside mutate()
+ *  so CAS makes concurrent claims race-safe: the loser retries, sees
+ *  meetLink set, and reuses the winner. `force` replaces a legacy
+ *  Google Meet link with an instant room exactly once. */
 export function claimMeetLink(
-  sess: SessionRec, userId: string, link: string, now = Date.now(),
+  sess: SessionRec, userId: string, link: string, force = false, now = Date.now(),
 ): { link: string; created: boolean } {
-  if (sess.meetLink) return { link: sess.meetLink, created: false };
+  if (sess.meetLink && !force) return { link: sess.meetLink, created: false };
   sess.meetLink = link;
   sess.meetBy = userId;
   sess.meetAt = now;

@@ -9,7 +9,7 @@ export default function Page() {
       <p>
         Minimum age is 14. If you are 14–17, you can browse the Live Board and
         post on the public Kindness Wall, but private one-to-one chat, friend
-        adding, skill listing and Google Meet are locked until 18. Never move
+        adding, skill listing and video calls are locked until 18. Never move
         a conversation with a buddy to another app.
       </p>
       <h2>Stay anonymous</h2>
@@ -24,11 +24,11 @@ export default function Page() {
         future matching with that identity. Reports include a limited snapshot
         for moderation.
       </p>
-      <h2>Meet links</h2>
+      <h2>Video links</h2>
       <p>
-        Google Meet is for adults (18+) only and is always optional. Joining
-        may show your Google name and photo,
-        and the other person can see and hear you. Only join when you trust the
+        Video calls are for adults (18+) only and are always optional. The
+        room opens immediately with no admission wait, and the other person
+        can see and hear you. Only join when you trust the
         situation, and leave any time.
       </p>
       <h2>Money and scams</h2>

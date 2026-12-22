@@ -82,7 +82,7 @@ const STR = {
     age14: "I'm 14–17", age18: "I'm 18+",
     ageNote: "Minimum age is 14+. Public modes are open from 14+; private 1-to-1 chat is 18+.",
     lockedTitle: "Private 1-to-1 is 18+",
-    lockedBody: "Private chat, friend-adding, skill listing and Meet are for adults. The Kindness Wall is public — everyone can see posts and replies — and it is open from 14+.",
+    lockedBody: "Private chat, friend-adding, skill listing and video calls are for adults. The Kindness Wall is public — everyone can see posts and replies — and it is open from 14+.",
     wallInstead: "Post publicly on the Kindness Wall instead",
     continueBtn: "Continue",
     ageAdult: "18+ confirmed · private 1-to-1 open",
@@ -97,13 +97,13 @@ const STR = {
     illHelp: "I'll help", dismiss: "Not now",
     thankYouTitle: "Someone is already helping them",
     thankYouBody: "Thank you for your interest, buddy! Your kindness was noticed.",
-    meet: "Meet", createMeet: "Send Meet link", meetCreating: "Creating your Meet room…", meetSetup: "Meet is being set up — please try again soon.",
-    meetShared: "One shared Meet link for this chat — you both join the same room.",
-    meetStep: "Tap the button — one Meet room is created for this chat and a Join card is sent to your buddy. You both join the same room.",
-    meetWarn: "Google Meet may show your Google name/photo when joining. Only join if you're comfortable.",
-    sendLink: "Send Meet link",
-    joinMeet: "Join meeting", copyLink: "Copy link", copied: "Copied!",
-    meetInvite: "Shared Google Meet — same room for both of you",
+    meet: "Video", createMeet: "Send video link", meetCreating: "Creating your video room…", meetSetup: "Video is being set up — please try again soon.",
+    meetShared: "One shared video link for this chat — you both join the same room, no waiting for admission.",
+    meetStep: "Tap the button — one video room is created for this chat and a Join card is sent to your buddy. You both join the same room immediately.",
+    meetWarn: "Joining opens a video room where your buddy can see and hear you. Only join if you're comfortable.",
+    sendLink: "Send video link",
+    joinMeet: "Join video call", copyLink: "Copy link", copied: "Copied!",
+    meetInvite: "Shared video room — same room for both of you, no waiting for admission",
     report: "Report", block: "Block", end: "End", next: "Next buddy",
     placeholder: "Message your buddy…", typing: "Buddy is typing…",
     addFriend: "Add as friend", friendIn: "Friend unlocks in", friendReady: "Add friend ready",
@@ -178,7 +178,7 @@ const STR = {
     age14: "আমার বয়স ১৪–১৭", age18: "আমার বয়স ১৮+",
     ageNote: "সর্বনিম্ন বয়স ১৪+। পাবলিক মোড ১৪+ থেকে খোলা; ব্যক্তিগত ১-টু-১ চ্যাট ১৮+।",
     lockedTitle: "ব্যক্তিগত ১-টু-১ চ্যাট ১৮+",
-    lockedBody: "ব্যক্তিগত চ্যাট, বন্ধু যোগ, দক্ষতা তালিকা ও Meet প্রাপ্তবয়স্কদের জন্য। দয়ার দেয়াল পাবলিক — সবাই পোস্ট ও উত্তর দেখতে পারে — এবং ১৪+ থেকে খোলা।",
+    lockedBody: "ব্যক্তিগত চ্যাট, বন্ধু যোগ, দক্ষতা তালিকা ও ভিডিও কল প্রাপ্তবয়স্কদের জন্য। দয়ার দেয়াল পাবলিক — সবাই পোস্ট ও উত্তর দেখতে পারে — এবং ১৪+ থেকে খোলা।",
     wallInstead: "এর বদলে দয়ার দেয়ালে পাবলিক পোস্ট করুন",
     continueBtn: "চালিয়ে যান",
     ageAdult: "১৮+ নিশ্চিত · ব্যক্তিগত ১-টু-১ খোলা",
@@ -193,13 +193,13 @@ const STR = {
     illHelp: "আমি সাহায্য করব", dismiss: "এখন না",
     thankYouTitle: "কেউ ইতিমধ্যে তাকে সাহায্য করছেন",
     thankYouBody: "আগ্রহের জন্য ধন্যবাদ, বন্ধু! আপনার দয়া লক্ষ্য করা হয়েছে।",
-    meet: "Meet", createMeet: "Meet লিংক পাঠান", meetCreating: "আপনার Meet রুম তৈরি হচ্ছে…", meetSetup: "Meet সেটআপ হচ্ছে — একটু পরে আবার চেষ্টা করুন।",
-    meetShared: "এই চ্যাটের জন্য একটাই শেয়ার করা Meet লিংক — দুজনেই একই রুমে যোগ দেবেন।",
-    meetStep: "বোতামে ট্যাপ করুন — এই চ্যাটের জন্য একটাই Meet রুম তৈরি হবে এবং আপনার বন্ধুর কাছে Join কার্ড যাবে। দুজনেই একই রুমে যোগ দেবেন।",
-    meetWarn: "Google Meet-এ যোগ দিলে আপনার Google নাম/ছবি দেখাতে পারে। স্বস্তি বোধ করলেই যোগ দিন।",
-    sendLink: "Meet লিংক পাঠান",
-    joinMeet: "মিটিংয়ে যোগ দিন", copyLink: "লিংক কপি", copied: "কপি হয়েছে!",
-    meetInvite: "শেয়ার করা Google Meet — দুজনের জন্য একই রুম",
+    meet: "ভিডিও", createMeet: "ভিডিও লিংক পাঠান", meetCreating: "আপনার ভিডিও রুম তৈরি হচ্ছে…", meetSetup: "ভিডিও সেটআপ হচ্ছে — একটু পরে আবার চেষ্টা করুন।",
+    meetShared: "এই চ্যাটের জন্য একটাই শেয়ার করা ভিডিও লিংক — দুজনেই একই রুমে যোগ দেবেন, অনুমতির জন্য অপেক্ষা নেই।",
+    meetStep: "বোতামে ট্যাপ করুন — এই চ্যাটের জন্য একটাই ভিডিও রুম তৈরি হবে এবং আপনার বন্ধুর কাছে Join কার্ড যাবে। দুজনেই সঙ্গে সঙ্গে একই রুমে যোগ দেবেন।",
+    meetWarn: "যোগ দিলে একটি ভিডিও রুম খুলবে যেখানে আপনার বন্ধু আপনাকে দেখতে ও শুনতে পারবেন। স্বস্তি বোধ করলেই যোগ দিন।",
+    sendLink: "ভিডিও লিংক পাঠান",
+    joinMeet: "ভিডিও কলে যোগ দিন", copyLink: "লিংক কপি", copied: "কপি হয়েছে!",
+    meetInvite: "শেয়ার করা ভিডিও রুম — দুজনের জন্য একই রুম, অনুমতির জন্য অপেক্ষা নেই",
     report: "রিপোর্ট", block: "ব্লক", end: "শেষ", next: "পরের বন্ধু",
     placeholder: "বন্ধুকে মেসেজ করুন…", typing: "বন্ধু লিখছে…",
     addFriend: "বন্ধু হিসেবে যোগ করুন", friendIn: "বন্ধু যোগ খুলবে", friendReady: "বন্ধু যোগ প্রস্তুত",
@@ -1207,8 +1207,8 @@ export default function UnknownBuddiesApp() {
   };
 
   const tourItems = uiLang === "bn"
-    ? ["কে অনলাইনে দেখুন","আমার দক্ষতা লিখুন","মোড বাছুন","বয়স ও নিয়ম","ম্যাচ পান","অনুরোধ নিন","সেশন চালান","দয়ার দেয়াল","বড় ইমোজি","GIF পাঠান","Meet কল","বন্ধু যোগ করুন"]
-    : ["See who's online","List my skills","Pick a mode","Age & rules","Get matched","Claim a request","Run a session","Kindness Wall","Big emoji pop","Send a GIF","Meet call","Add a friend"];
+    ? ["কে অনলাইনে দেখুন","আমার দক্ষতা লিখুন","মোড বাছুন","বয়স ও নিয়ম","ম্যাচ পান","অনুরোধ নিন","সেশন চালান","দয়ার দেয়াল","বড় ইমোজি","GIF পাঠান","ভিডিও কল","বন্ধু যোগ করুন"]
+    : ["See who's online","List my skills","Pick a mode","Age & rules","Get matched","Claim a request","Run a session","Kindness Wall","Big emoji pop","Send a GIF","Video call","Add a friend"];
 
   return (
     <div className={`shell ${reducedMotion ? "reduced-motion" : ""}`} data-theme={theme} data-screen={screen}>
@@ -2205,19 +2205,19 @@ export default function UnknownBuddiesApp() {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" aria-hidden="true" />
             <div className="modal-top">
-              <h3><Icon name="video" size={19} /> Google Meet</h3>
+              <h3><Icon name="video" size={19} /> {t.meet}</h3>
               <button className="modal-close" aria-label={t.close} onClick={() => setMeetOpen(false)}><Icon name="close" size={18} /></button>
             </div>
             <p className="muted small"><Icon name="alert" size={14} /> {t.meetWarn}</p>
             <p className="muted small">{t.meetShared}</p>
-            {(session?.meetLink || messages.find((m) => m.kind === "meet" && m.text !== "new")?.text) ? (
+            {((session?.meetLink?.startsWith("https://meet.jit.si/") ? session.meetLink : undefined) || messages.find((m) => m.kind === "meet" && m.text.startsWith("https://meet.jit.si/"))?.text) ? (
               <>
                 <a className="primary-btn" target="_blank" rel="noreferrer"
-                  href={session?.meetLink || messages.find((m) => m.kind === "meet" && m.text !== "new")!.text}>
+                  href={(session?.meetLink?.startsWith("https://meet.jit.si/") ? session.meetLink : undefined) || messages.find((m) => m.kind === "meet" && m.text.startsWith("https://meet.jit.si/"))!.text}>
                   <Icon name="video" size={16} /> {t.joinMeet}
                 </a>
                 <button className="ghost-btn" onClick={() => {
-                  navigator.clipboard?.writeText(session?.meetLink || messages.find((m) => m.kind === "meet" && m.text !== "new")!.text).catch(() => undefined);
+                  navigator.clipboard?.writeText((session?.meetLink?.startsWith("https://meet.jit.si/") ? session.meetLink : undefined) || messages.find((m) => m.kind === "meet" && m.text.startsWith("https://meet.jit.si/"))!.text).catch(() => undefined);
                   setStatus(t.copied);
                 }}>{t.copyLink}</button>
               </>

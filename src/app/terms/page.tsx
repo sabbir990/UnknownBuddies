@@ -10,7 +10,7 @@ export default function Page() {
         UnknownBuddy&apos;s minimum age is 14. Users aged 14–17 may browse the
         Live Board and use public modes such as the Kindness Wall, where posts
         and replies are visible to everyone. Private one-to-one chat, friend
-        adding and invites, skill listing/availability, and Google Meet links
+        adding and invites, skill listing/availability, and video call links
         are for adults aged 18+ only. Age is self-declared; lying about your
         age to access private chat is a rule violation.
       </p>
@@ -26,12 +26,11 @@ export default function Page() {
         and local tips are peer support, not certified advice. Verify important
         information yourself.
       </p>
-      <h2>Google Meet</h2>
+      <h2>Video calls</h2>
       <p>
-        Google Meet is available to adults (18+) only. Sending or joining a
-        Google Meet link is optional and happens on
-        Google&apos;s service under Google&apos;s terms. Meet may reveal your
-        Google name and photo.
+        Video calls are available to adults (18+) only. Sending or joining a
+        video link is optional and happens in an instant Jitsi video room
+        under Jitsi&apos;s terms. Joining lets the other person see and hear you.
       </p>
       <h2>Moderation</h2>
       <p>

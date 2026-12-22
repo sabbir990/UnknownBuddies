@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { handleApi } from "../src/lib/api";
 import { getDb } from "../src/lib/db";
-import { __setMeetCreatorForTests } from "../src/lib/google-meet";
 import { claimMeetLink, type SessionRec } from "../src/lib/state";
 import { mutate, readState } from "../src/lib/store";
+import { createVideoRoomUrl, isVideoRoomUrl } from "../src/lib/video-room";
 
 function req(path: string, body?: unknown, token?: string): Request {
   return new Request(`http://localhost/api/${path}`, {
@@ -27,36 +27,32 @@ async function friendSession() {
   expect(sessionId).toBeTruthy();
   return { a, b, sessionId };
 }
-afterEach(() => __setMeetCreatorForTests(null));
+const ROOM_RE = /^https:\/\/meet\.jit\.si\/UnknownBuddy-[A-Za-z0-9_-]{32}#config\.prejoinConfig\.enabled=false&config\.prejoinPageEnabled=false&userInfo\.displayName=%22Buddy%22$/;
 
-describe("server-created shared Meet room", () => {
-  it("claimMeetLink: first wins, second reuses", () => {
+describe("instant shared video room (Jitsi, no host admission)", () => {
+  it("room names: 192-bit token format, unique per mint", () => {
+    const urls = new Set(Array.from({ length: 200 }, () => createVideoRoomUrl()));
+    expect(urls.size).toBe(200);
+    for (const u of urls) {
+      expect(u).toMatch(ROOM_RE);
+      expect(isVideoRoomUrl(u)).toBe(true);
+    }
+    expect(isVideoRoomUrl("https://meet.google.com/aaa-bbbb-ccc")).toBe(false);
+    expect(isVideoRoomUrl("https://meet.jit.si/UnknownBuddy-short")).toBe(false);
+    expect(isVideoRoomUrl(undefined)).toBe(false);
+  });
+
+  it("claimMeetLink: first wins, second reuses; force replaces legacy", () => {
     const sess = { id: "s" } as SessionRec;
-    expect(claimMeetLink(sess, "a", "https://meet.google.com/aaa-bbbb-ccc"))
-      .toEqual({ link: "https://meet.google.com/aaa-bbbb-ccc", created: true });
-    expect(claimMeetLink(sess, "b", "https://meet.google.com/xxx-yyyy-zzz"))
-      .toEqual({ link: "https://meet.google.com/aaa-bbbb-ccc", created: false });
+    const room = createVideoRoomUrl();
+    expect(claimMeetLink(sess, "a", room)).toEqual({ link: room, created: true });
+    expect(claimMeetLink(sess, "b", createVideoRoomUrl()))
+      .toEqual({ link: room, created: false });
+    const legacy = { id: "s2", meetLink: "https://meet.google.com/aaa-bbbb-ccc" } as SessionRec;
+    expect(claimMeetLink(legacy, "a", room, true)).toEqual({ link: room, created: true });
   });
 
-  it("unconfigured: clear setup error, no card, no fake link", async () => {
-    const { a, sessionId } = await friendSession();
-    const r = await handleApi(req(`sessions/${sessionId}/message`, { kind: "meet" }, a.token),
-      ["sessions", sessionId, "message"]);
-    expect(r.status).toBe(503);
-    expect((await r.json()).code).toBe("MEET_NOT_CONFIGURED");
-    const state = await readState();
-    expect((state.messages[sessionId] || []).filter((m) => m.kind === "meet")).toHaveLength(0);
-    expect(state.sessions[sessionId].meetLink).toBeUndefined();
-    await mutate((s) => { delete s.sessions[sessionId]; delete s.messages[sessionId]; });
-  });
-
-  it("concurrent red-button clicks -> ONE Google room, ONE card, both same link", async () => {
-    let creations = 0;
-    __setMeetCreatorForTests(async () => {
-      creations++;
-      await new Promise((r) => setTimeout(r, 50));
-      return "https://meet.google.com/aaa-bbbb-ccc";
-    });
+  it("concurrent red-button clicks -> ONE room, ONE card, both same link", async () => {
     const { a, b, sessionId } = await friendSession();
     const [r1, r2] = await Promise.all([
       handleApi(req(`sessions/${sessionId}/message`, { kind: "meet" }, a.token), ["sessions", sessionId, "message"]),
@@ -64,15 +60,16 @@ describe("server-created shared Meet room", () => {
     ]);
     expect(r1.status).toBe(200); expect(r2.status).toBe(200);
     const j1 = await r1.json(); const j2 = await r2.json();
-    expect(j1.meetLink).toBe("https://meet.google.com/aaa-bbbb-ccc");
+    expect(j1.meetLink).toMatch(ROOM_RE);
     expect(j2.meetLink).toBe(j1.meetLink);
-    expect(creations).toBe(1);
     expect([j1.reused, j2.reused].sort()).toEqual([false, true]);
 
+    // Repeat click reuses the same room, still one card.
     const r3 = await handleApi(req(`sessions/${sessionId}/message`, { kind: "meet" }, a.token),
       ["sessions", sessionId, "message"]);
-    expect((await r3.json()).meetLink).toBe(j1.meetLink);
-    expect(creations).toBe(1);
+    const j3 = await r3.json();
+    expect(j3.meetLink).toBe(j1.meetLink);
+    expect(j3.reused).toBe(true);
 
     const state = await readState();
     const meets = (state.messages[sessionId] || []).filter((m) => m.kind === "meet");
@@ -82,6 +79,29 @@ describe("server-created shared Meet room", () => {
       const s = await handleApi(req(`sync?sessionId=${sessionId}`, undefined, u.token), ["sync"]);
       expect((await s.json()).session.meetLink).toBe(j1.meetLink);
     }
+    await mutate((s) => { delete s.sessions[sessionId]; delete s.messages[sessionId]; });
+  });
+
+  it("legacy Google Meet link in a live session is replaced by an instant room, one card", async () => {
+    const { a, b, sessionId } = await friendSession();
+    await mutate((s) => {
+      s.sessions[sessionId].meetLink = "https://meet.google.com/aaa-bbbb-ccc";
+      s.sessions[sessionId].meetBy = a.id;
+      (s.messages[sessionId] ||= []).push({
+        id: "m_legacy", sessionId, from: a.id, kind: "meet",
+        text: "https://meet.google.com/aaa-bbbb-ccc", at: Date.now(),
+      });
+    });
+    const r = await handleApi(req(`sessions/${sessionId}/message`, { kind: "meet" }, b.token),
+      ["sessions", sessionId, "message"]);
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.meetLink).toMatch(ROOM_RE);
+    expect(j.reused).toBe(false);
+    const state = await readState();
+    const meets = (state.messages[sessionId] || []).filter((m) => m.kind === "meet");
+    expect(meets).toHaveLength(1);
+    expect(meets[0].text).toBe(j.meetLink);
     await mutate((s) => { delete s.sessions[sessionId]; delete s.messages[sessionId]; });
   });
 });

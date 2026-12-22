@@ -34,9 +34,10 @@ export default function Page() {
       <p>
         The app is hosted on Vercel. Realtime notifications may use Pusher,
         ephemeral state may use Upstash Redis, and durable data may use a
-        Postgres provider (such as Neon or Supabase). Google Meet links you
-        choose to send open Google Meet, which may show your Google name/photo
-        to the other person — only join if you are comfortable with that.
+        Postgres provider (such as Neon or Supabase). Video links you
+        choose to send open an instant Jitsi video room with an unguessable
+        room name; joining lets the other person see and hear you — only
+        join if you are comfortable with that.
       </p>
       <h2>Ads</h2>
       <p>

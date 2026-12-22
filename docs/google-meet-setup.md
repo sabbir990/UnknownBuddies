@@ -1,3 +1,19 @@
+# Video rooms — instant Jitsi (current) / Google Meet (dormant)
+
+**Current (2026-12-22):** video rooms are instant Jitsi rooms
+(`https://meet.jit.si/UnknownBuddy-<192-bit random>`), minted server-side
+in `src/lib/video-room.ts`, one per chat, first-wins. Both buddies join
+immediately — no host admission.
+
+**Why Google Meet was dropped:** rooms created under the mother account
+made both buddies uninvited guests who must knock, and on a consumer
+Gmail account only the absent host can admit them, so nobody got in.
+The Google OAuth code/endpoints below are kept dormant; the
+`GOOGLE_MEET_*` env vars are harmless and no longer used by the active
+video path.
+
+---
+
 # Google Meet auto-creation — one-time authorization
 
 UnknownBuddy creates one real Google Meet room per chat server-side via the
