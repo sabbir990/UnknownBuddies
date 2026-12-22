@@ -5,7 +5,7 @@ import {
   MODES, PRESET_SKILLS, canUsePrivate, isPrivateMode, modeById, normalizeTopic,
   type AgeBand, type LangPref, type UiLang,
 } from "@shared/constants";
-import { BANGLA_GIFS, EMOJIS, ICEBREAKERS, STICKERS, parseMeetLink } from "@shared/content";
+import { BANGLA_GIFS, EMOJIS, ICEBREAKERS, STICKERS } from "@shared/content";
 import { filterPersonalInfo } from "@shared/filter";
 import {
   IdentityCreator, SESSION_START_ERROR, withStaleIdentityRetry,
@@ -97,11 +97,11 @@ const STR = {
     illHelp: "I'll help", dismiss: "Not now",
     thankYouTitle: "Someone is already helping them",
     thankYouBody: "Thank you for your interest, buddy! Your kindness was noticed.",
-    meet: "Meet", createMeet: "Open Google Meet to create a room",
+    meet: "Meet", createMeet: "Send Meet link", meetCreating: "Creating your Meet room…", meetSetup: "Meet is being set up — please try again soon.",
     meetShared: "One shared Meet link for this chat — you both join the same room.",
-    meetStep: "1) Open Meet and start a meeting. 2) Copy its real link (meet.google.com/abc-defg-hij). 3) Paste it here once — your buddy joins that exact room.",
+    meetStep: "Tap the button — one Meet room is created for this chat and a Join card is sent to your buddy. You both join the same room.",
     meetWarn: "Google Meet may show your Google name/photo when joining. Only join if you're comfortable.",
-    pasteMeet: "Paste a meet.google.com link", sendLink: "Send link",
+    sendLink: "Send Meet link",
     joinMeet: "Join meeting", copyLink: "Copy link", copied: "Copied!",
     meetInvite: "Shared Google Meet — same room for both of you",
     report: "Report", block: "Block", end: "End", next: "Next buddy",
@@ -193,11 +193,11 @@ const STR = {
     illHelp: "আমি সাহায্য করব", dismiss: "এখন না",
     thankYouTitle: "কেউ ইতিমধ্যে তাকে সাহায্য করছেন",
     thankYouBody: "আগ্রহের জন্য ধন্যবাদ, বন্ধু! আপনার দয়া লক্ষ্য করা হয়েছে।",
-    meet: "Meet", createMeet: "রুম তৈরি করতে Google Meet খুলুন",
+    meet: "Meet", createMeet: "Meet লিংক পাঠান", meetCreating: "আপনার Meet রুম তৈরি হচ্ছে…", meetSetup: "Meet সেটআপ হচ্ছে — একটু পরে আবার চেষ্টা করুন।",
     meetShared: "এই চ্যাটের জন্য একটাই শেয়ার করা Meet লিংক — দুজনেই একই রুমে যোগ দেবেন।",
-    meetStep: "১) Meet খুলে মিটিং শুরু করুন। ২) আসল লিংকটি কপি করুন (meet.google.com/abc-defg-hij)। ৩) এখানে একবার পেস্ট করুন — আপনার বন্ধু ঠিক সেই রুমেই যোগ দেবেন।",
+    meetStep: "বোতামে ট্যাপ করুন — এই চ্যাটের জন্য একটাই Meet রুম তৈরি হবে এবং আপনার বন্ধুর কাছে Join কার্ড যাবে। দুজনেই একই রুমে যোগ দেবেন।",
     meetWarn: "Google Meet-এ যোগ দিলে আপনার Google নাম/ছবি দেখাতে পারে। স্বস্তি বোধ করলেই যোগ দিন।",
-    pasteMeet: "meet.google.com লিংক পেস্ট করুন", sendLink: "লিংক পাঠান",
+    sendLink: "Meet লিংক পাঠান",
     joinMeet: "মিটিংয়ে যোগ দিন", copyLink: "লিংক কপি", copied: "কপি হয়েছে!",
     meetInvite: "শেয়ার করা Google Meet — দুজনের জন্য একই রুম",
     report: "রিপোর্ট", block: "ব্লক", end: "শেষ", next: "পরের বন্ধু",
@@ -318,7 +318,7 @@ export default function UnknownBuddiesApp() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [thankYou, setThankYou] = useState<string | null>(null);
   const [meetOpen, setMeetOpen] = useState(false);
-  const [meetLink, setMeetLink] = useState("");
+  const [meetBusy, setMeetBusy] = useState(false);
   const [meetError, setMeetError] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -991,6 +991,22 @@ export default function UnknownBuddiesApp() {
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Message failed.");
     }
+  }
+
+  async function sendMeet() {
+    const sid = sessionIdRef.current;
+    if (!sid || meetBusy) return;
+    setMeetBusy(true); setMeetError("");
+    try {
+      await api(`/api/sessions/${sid}/message`, {
+        method: "POST", body: JSON.stringify({ kind: "meet" }),
+      });
+      setMeetOpen(false);
+      sync();
+    } catch (err) {
+      const e = err as Error & { data?: { code?: string } };
+      setMeetError(e.data?.code === "MEET_NOT_CONFIGURED" ? t.meetSetup : e.message);
+    } finally { setMeetBusy(false); }
   }
 
   function onInputChange(v: string) {
@@ -2207,21 +2223,10 @@ export default function UnknownBuddiesApp() {
               </>
             ) : (
             <>
-            <button className="primary-btn" onClick={() => {
-              window.open("https://meet.google.com/new", "_blank", "noopener");
-            }}><Icon name="plus" size={16} /> {t.createMeet}</button>
             <p className="muted small">{t.meetStep}</p>
-            <form className="row" onSubmit={(e) => {
-              e.preventDefault();
-              const link = parseMeetLink(meetLink);
-              if (!link) { setMeetError("meet.google.com/abc-defg-hij"); return; }
-              setMeetOpen(false); setMeetLink("");
-              sendMessage("meet", link);
-            }}>
-              <input value={meetLink} onChange={(e) => setMeetLink(e.target.value)}
-                placeholder={t.pasteMeet} />
-              <button className="primary-btn small" type="submit">{t.sendLink}</button>
-            </form>
+            <button className="primary-btn meet-send-btn" disabled={meetBusy} onClick={sendMeet}>
+              <Icon name="video" size={16} /> {meetBusy ? t.meetCreating : t.sendLink}
+            </button>
             </>)}
             {meetError && <p className="status">{meetError}</p>}
           </div>

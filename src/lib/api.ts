@@ -4,11 +4,12 @@ import {
   isAgeBand, isModeId, isPrivateMode, modeById, normalizeTopic, scopesCompatible,
   type AgeBand, type LangPref, type Scope,
 } from "@shared/constants";
-import { BANGLA_GIFS, STICKERS, parseMeetLink } from "@shared/content";
+import { BANGLA_GIFS, STICKERS } from "@shared/content";
 import { containsSevereAbuse, filterPersonalInfo } from "@shared/filter";
 import { boardCounts, matchingBuddies, notifyHint, requestView } from "./board";
 import { getDb } from "./db";
 import { sendFeedbackEmail, validateFeedback } from "./feedback";
+import { MeetNotConfiguredError, createGoogleMeetRoom } from "./google-meet";
 import {
   detectCountry, error, hashToken, json, newBuddyCode, newId,
   readJson, requireAuth, str, type AuthedUser,
@@ -522,10 +523,86 @@ async function handlePresenceOffline(req: Request, me: AuthedUser): Promise<Resp
   return json({ ok: true, offline: fullyOffline });
 }
 
+
+/** Red-button Meet: server creates ONE real Google Meet room for this
+ *  chat and posts ONE Join card. Repeat/concurrent clicks reuse it. */
+async function handleMeet(me: AuthedUser, sessionId: string): Promise<Response> {
+  const gate = adultOnly(me); if (gate) return gate;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const notify = new Set<string>();
+    const { result } = await mutate((s) => {
+      const sess = s.sessions[sessionId];
+      if (!sess || (sess.a !== me.id && sess.b !== me.id)) return { kind: "error" as const, error: "not_found" as const };
+      if (sess.endedAt) return { kind: "error" as const, error: sess.endReason === "time_expired" ? "expired" as const : "ended" as const };
+      if (sess.meetLink) {
+        let card = (s.messages[sessionId] || []).find((m) => m.kind === "meet" && m.text === sess.meetLink);
+        if (!card) {
+          card = { id: newId("m_"), sessionId, from: sess.meetBy || me.id, kind: "meet", text: sess.meetLink, at: sess.meetAt || Date.now() };
+          (s.messages[sessionId] ||= []).push(card);
+          pushEvent(s, sess.a === me.id ? sess.b : sess.a, "message", { sessionId }, notify);
+        }
+        return { kind: "done" as const, message: card, meetLink: sess.meetLink, reused: true };
+      }
+      const now = Date.now();
+      if (sess.meetClaimId && sess.meetClaimAt && now - sess.meetClaimAt < 30_000) {
+        return { kind: "wait" as const };
+      }
+      if (!rateLimit(s, `meet:${me.id}`, 10)) return { kind: "error" as const, error: "rate" as const };
+      sess.meetClaimId = newId("meetclaim_");
+      sess.meetClaimAt = now;
+      touchSession(sess);
+      return { kind: "create" as const, claimId: sess.meetClaimId };
+    });
+    await notifyUsers(notify);
+    if (result.kind === "done") return json({ message: result.message, meetLink: result.meetLink, reused: result.reused });
+    if (result.kind === "error") {
+      return error(result.error === "rate" ? "Slow down a little."
+        : result.error === "expired" ? "This Friend's Discussion has ended. Invite your friend again to open a new conversation."
+        : "Chat is not active.", result.error === "rate" ? 429 : 409);
+    }
+    if (result.kind === "wait") { await new Promise((r) => setTimeout(r, 250)); continue; }
+    // We hold the creation claim: mint the real room outside mutate().
+    let link: string;
+    try {
+      link = await createGoogleMeetRoom(sessionId);
+    } catch (err) {
+      await mutate((s) => {
+        const sess = s.sessions[sessionId];
+        if (sess && sess.meetClaimId === result.claimId) { sess.meetClaimId = undefined; sess.meetClaimAt = undefined; }
+      });
+      if (err instanceof MeetNotConfiguredError) {
+        return json({ error: "Meet is being set up — please try again soon.", code: "MEET_NOT_CONFIGURED" }, 503);
+      }
+      return json({ error: "Could not create the Meet room. Please try again.", code: "MEET_CREATE_FAILED" }, 502);
+    }
+    const notify2 = new Set<string>();
+    const { result: done } = await mutate((s) => {
+      const sess = s.sessions[sessionId];
+      if (!sess) return null;
+      const claim = claimMeetLink(sess, me.id, link);
+      sess.meetClaimId = undefined; sess.meetClaimAt = undefined;
+      let card = (s.messages[sessionId] || []).find((m) => m.kind === "meet" && m.text === claim.link);
+      if (!card) {
+        card = { id: newId("m_"), sessionId, from: sess.meetBy || me.id, kind: "meet", text: claim.link, at: sess.meetAt || Date.now() };
+        const list = (s.messages[sessionId] ||= []);
+        list.push(card);
+        if (list.length > MAX_MESSAGES_PER_SESSION) list.splice(0, list.length - MAX_MESSAGES_PER_SESSION);
+        pushEvent(s, sess.a === me.id ? sess.b : sess.a, "message", { sessionId }, notify2);
+      }
+      return { message: card, meetLink: claim.link, reused: !claim.created };
+    });
+    await notifyUsers(notify2);
+    if (!done) return error("Chat is not active.", 409);
+    return json(done);
+  }
+  return json({ error: "Meet is being created — please try again in a moment.", code: "MEET_BUSY" }, 503);
+}
+
 async function handleMessage(req: Request, me: AuthedUser, sessionId: string): Promise<Response> {
   const body = await readJson(req);
   const kind = str(body.kind, 20) || "text";
   let text = str(body.text, MAX_MESSAGE_LENGTH).trim();
+  if (kind === "meet") return handleMeet(me, sessionId);
   if (!text) return error("Empty message.");
   if (kind === "text") {
     if (containsSevereAbuse(text)) return error("Message blocked by the safety filter.", 422);
@@ -534,14 +611,6 @@ async function handleMessage(req: Request, me: AuthedUser, sessionId: string): P
     if (!BANGLA_GIFS.some((g) => g.id === text)) return error("Unknown GIF.");
   } else if (kind === "sticker") {
     if (!STICKERS.some((s) => s.id === text)) return error("Unknown sticker.");
-  } else if (kind === "meet") {
-    const gate = adultOnly(me); if (gate) return gate;
-    // Only a REAL room link. "new" is rejected: meet.google.com/new
-    // creates a different room for whoever clicks it, so sending it
-    // put each buddy in a separate call (the reported bug).
-    const link = parseMeetLink(text);
-    if (!link) return error("Paste the real Google Meet link (meet.google.com/abc-defg-hij) so you both join the same room.", 422);
-    text = link;
   } else {
     return error("Unknown message kind.");
   }
@@ -556,26 +625,6 @@ async function handleMessage(req: Request, me: AuthedUser, sessionId: string): P
     }
     if (!rateLimit(s, `msg:${me.id}`, 90)) return { error: "rate" as const };
     touchSession(sess);
-    if (kind === "meet") {
-      // One shared link per session, first wins. Repeat/concurrent
-      // clicks reuse it and add NO duplicate meet message.
-      const claim = claimMeetLink(sess, me.id, text);
-      const existing = (s.messages[sessionId] || []).find(
-        (m) => m.kind === "meet" && m.text === claim.link);
-      if (!claim.created && existing) {
-        return { message: existing, meetLink: claim.link, reused: true as const };
-      }
-      const meetMsg: Msg = {
-        id: newId("m_"), sessionId, from: sess.meetBy || me.id,
-        kind: "meet", text: claim.link, at: sess.meetAt || Date.now(),
-      };
-      const meetList = (s.messages[sessionId] ||= []);
-      meetList.push(meetMsg);
-      if (meetList.length > MAX_MESSAGES_PER_SESSION) meetList.splice(0, meetList.length - MAX_MESSAGES_PER_SESSION);
-      const meetPeer = sess.a === me.id ? sess.b : sess.a;
-      pushEvent(s, meetPeer, "message", { sessionId }, notify);
-      return { message: meetMsg, meetLink: claim.link, reused: !claim.created };
-    }
     const msg: Msg = {
       id: newId("m_"), sessionId, from: me.id,
       kind: kind as Msg["kind"], text, at: Date.now(),

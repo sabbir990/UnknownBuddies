@@ -1002,3 +1002,5 @@ button:active .ui-icon { transform: scale(.92); }
   .feedback-card { padding: 14px 15px; }
   .feedback-strip { margin: 10px 12px 0; width: calc(100% - 24px); }
 }
+
+.meet-send-btn { background: linear-gradient(135deg, #e11d48, #dc2626); color: #fff; width: 100%; }

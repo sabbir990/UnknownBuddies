@@ -86,6 +86,10 @@ export interface SessionRec {
   meetLink?: string;
   meetBy?: string;
   meetAt?: number;
+  /** In-flight server room creation claim, so concurrent red-button
+   *  clicks create ONE Google room, not one per buddy. */
+  meetClaimId?: string;
+  meetClaimAt?: number;
 }
 
 export type MsgKind = "text" | "gif" | "sticker" | "meet" | "system";
