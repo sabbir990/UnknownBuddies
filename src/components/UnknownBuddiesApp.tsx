@@ -53,7 +53,8 @@ interface ChatMsg {
 interface SessionView {
   id: string; mode: string; topic: string; peerId: string; peerCode: string;
   ended: boolean; endedByMe: boolean; activeMs: number; friendUnlockSeconds: number;
-  friendState: string; peerTyping: boolean; peerSeenAt: number; peerOnline?: boolean;
+  friendState: string; peerTyping: boolean; peerSeenAt: number;
+  meetLink?: string | null; peerOnline?: boolean;
   endReason?: string | null; friendChat?: boolean;
   expiresAt?: number | null; remainingMs?: number | null; warning?: boolean;
 }
@@ -96,11 +97,13 @@ const STR = {
     illHelp: "I'll help", dismiss: "Not now",
     thankYouTitle: "Someone is already helping them",
     thankYouBody: "Thank you for your interest, buddy! Your kindness was noticed.",
-    meet: "Meet", createMeet: "Create Meet & send invite",
+    meet: "Meet", createMeet: "Open Google Meet to create a room",
+    meetShared: "One shared Meet link for this chat — you both join the same room.",
+    meetStep: "1) Open Meet and start a meeting. 2) Copy its real link (meet.google.com/abc-defg-hij). 3) Paste it here once — your buddy joins that exact room.",
     meetWarn: "Google Meet may show your Google name/photo when joining. Only join if you're comfortable.",
     pasteMeet: "Paste a meet.google.com link", sendLink: "Send link",
     joinMeet: "Join meeting", copyLink: "Copy link", copied: "Copied!",
-    meetInvite: "Your buddy started a Google Meet",
+    meetInvite: "Shared Google Meet — same room for both of you",
     report: "Report", block: "Block", end: "End", next: "Next buddy",
     placeholder: "Message your buddy…", typing: "Buddy is typing…",
     addFriend: "Add as friend", friendIn: "Friend unlocks in", friendReady: "Add friend ready",
@@ -190,11 +193,13 @@ const STR = {
     illHelp: "আমি সাহায্য করব", dismiss: "এখন না",
     thankYouTitle: "কেউ ইতিমধ্যে তাকে সাহায্য করছেন",
     thankYouBody: "আগ্রহের জন্য ধন্যবাদ, বন্ধু! আপনার দয়া লক্ষ্য করা হয়েছে।",
-    meet: "Meet", createMeet: "Meet তৈরি করে আমন্ত্রণ পাঠান",
+    meet: "Meet", createMeet: "রুম তৈরি করতে Google Meet খুলুন",
+    meetShared: "এই চ্যাটের জন্য একটাই শেয়ার করা Meet লিংক — দুজনেই একই রুমে যোগ দেবেন।",
+    meetStep: "১) Meet খুলে মিটিং শুরু করুন। ২) আসল লিংকটি কপি করুন (meet.google.com/abc-defg-hij)। ৩) এখানে একবার পেস্ট করুন — আপনার বন্ধু ঠিক সেই রুমেই যোগ দেবেন।",
     meetWarn: "Google Meet-এ যোগ দিলে আপনার Google নাম/ছবি দেখাতে পারে। স্বস্তি বোধ করলেই যোগ দিন।",
     pasteMeet: "meet.google.com লিংক পেস্ট করুন", sendLink: "লিংক পাঠান",
     joinMeet: "মিটিংয়ে যোগ দিন", copyLink: "লিংক কপি", copied: "কপি হয়েছে!",
-    meetInvite: "আপনার বন্ধু Google Meet শুরু করেছেন",
+    meetInvite: "শেয়ার করা Google Meet — দুজনের জন্য একই রুম",
     report: "রিপোর্ট", block: "ব্লক", end: "শেষ", next: "পরের বন্ধু",
     placeholder: "বন্ধুকে মেসেজ করুন…", typing: "বন্ধু লিখছে…",
     addFriend: "বন্ধু হিসেবে যোগ করুন", friendIn: "বন্ধু যোগ খুলবে", friendReady: "বন্ধু যোগ প্রস্তুত",
@@ -1646,10 +1651,11 @@ export default function UnknownBuddiesApp() {
                           <span className="meet-card">
                             <span className="meet-ico"><Icon name="video" size={20} /></span>
                             <strong>{t.meetInvite}</strong>
-                            <a className="primary-btn small" target="_blank" rel="noreferrer"
-                              href={m.text === "new" ? "https://meet.google.com/new" : m.text}>
+                            {m.text !== "new" ? (
+                            <a className="primary-btn small" target="_blank" rel="noreferrer" href={m.text}>
                               <Icon name="video" size={15} /> {t.joinMeet}
-                            </a>
+                            </a>) : (
+                            <span className="muted small">{t.meetStep}</span>)}
                             {m.text !== "new" && (
                               <button className="ghost-btn" onClick={() => {
                                 navigator.clipboard?.writeText(m.text).catch(() => undefined);
@@ -2187,16 +2193,24 @@ export default function UnknownBuddiesApp() {
               <button className="modal-close" aria-label={t.close} onClick={() => setMeetOpen(false)}><Icon name="close" size={18} /></button>
             </div>
             <p className="muted small"><Icon name="alert" size={14} /> {t.meetWarn}</p>
+            <p className="muted small">{t.meetShared}</p>
+            {(session?.meetLink || messages.find((m) => m.kind === "meet" && m.text !== "new")?.text) ? (
+              <>
+                <a className="primary-btn" target="_blank" rel="noreferrer"
+                  href={session?.meetLink || messages.find((m) => m.kind === "meet" && m.text !== "new")!.text}>
+                  <Icon name="video" size={16} /> {t.joinMeet}
+                </a>
+                <button className="ghost-btn" onClick={() => {
+                  navigator.clipboard?.writeText(session?.meetLink || messages.find((m) => m.kind === "meet" && m.text !== "new")!.text).catch(() => undefined);
+                  setStatus(t.copied);
+                }}>{t.copyLink}</button>
+              </>
+            ) : (
+            <>
             <button className="primary-btn" onClick={() => {
               window.open("https://meet.google.com/new", "_blank", "noopener");
-              setMeetOpen(false);
-              sendMessage("meet", "new");
             }}><Icon name="plus" size={16} /> {t.createMeet}</button>
-            <p className="muted small">
-              {uiLang === "bn"
-                ? "একই রুমে থাকতে, Meet খুলে আসল লিংকটি নিচে পেস্ট করে পাঠান।"
-                : "To land in the exact same room, copy the real link from your Meet tab and paste it below."}
-            </p>
+            <p className="muted small">{t.meetStep}</p>
             <form className="row" onSubmit={(e) => {
               e.preventDefault();
               const link = parseMeetLink(meetLink);
@@ -2208,6 +2222,7 @@ export default function UnknownBuddiesApp() {
                 placeholder={t.pasteMeet} />
               <button className="primary-btn small" type="submit">{t.sendLink}</button>
             </form>
+            </>)}
             {meetError && <p className="status">{meetError}</p>}
           </div>
         </div>

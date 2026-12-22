@@ -20,7 +20,7 @@ import {
   INBOX_TTL_MS, MAX_MESSAGES_PER_SESSION, PRESENCE_TTL_MS, REQUEST_TTL_MS, discussionRemainingMs, pruneState,
   activeFriendDiscussion, consumeFriendInvite, expireFriendDiscussions,
   isDiscussionWarning, isExpiredFriendInvite,
-  pushEvent, queueFriendInvite, rateLimit, refreshPresenceActivity,
+  claimMeetLink, pushEvent, queueFriendInvite, rateLimit, refreshPresenceActivity,
   removePresenceTab, touchPresenceTab,
   type AppState, type Msg, type RequestRec, type SessionRec,
 } from "./state";
@@ -79,6 +79,7 @@ function sessionView(sess: SessionRec, me: string, state?: AppState) {
         now - state.presence[iAmA ? sess.b : sess.a].lastSeen <= PRESENCE_TTL_MS),
     ),
     peerSeenAt: iAmA ? sess.seenByB : sess.seenByA,
+    meetLink: sess.meetLink ?? null,
   };
 }
 
@@ -535,12 +536,12 @@ async function handleMessage(req: Request, me: AuthedUser, sessionId: string): P
     if (!STICKERS.some((s) => s.id === text)) return error("Unknown sticker.");
   } else if (kind === "meet") {
     const gate = adultOnly(me); if (gate) return gate;
-    // The one link exception: only real meet.google.com links (or "new").
-    if (text !== "new") {
-      const link = parseMeetLink(text);
-      if (!link) return error("That is not a valid Google Meet link.", 422);
-      text = link;
-    }
+    // Only a REAL room link. "new" is rejected: meet.google.com/new
+    // creates a different room for whoever clicks it, so sending it
+    // put each buddy in a separate call (the reported bug).
+    const link = parseMeetLink(text);
+    if (!link) return error("Paste the real Google Meet link (meet.google.com/abc-defg-hij) so you both join the same room.", 422);
+    text = link;
   } else {
     return error("Unknown message kind.");
   }
@@ -555,6 +556,26 @@ async function handleMessage(req: Request, me: AuthedUser, sessionId: string): P
     }
     if (!rateLimit(s, `msg:${me.id}`, 90)) return { error: "rate" as const };
     touchSession(sess);
+    if (kind === "meet") {
+      // One shared link per session, first wins. Repeat/concurrent
+      // clicks reuse it and add NO duplicate meet message.
+      const claim = claimMeetLink(sess, me.id, text);
+      const existing = (s.messages[sessionId] || []).find(
+        (m) => m.kind === "meet" && m.text === claim.link);
+      if (!claim.created && existing) {
+        return { message: existing, meetLink: claim.link, reused: true as const };
+      }
+      const meetMsg: Msg = {
+        id: newId("m_"), sessionId, from: sess.meetBy || me.id,
+        kind: "meet", text: claim.link, at: sess.meetAt || Date.now(),
+      };
+      const meetList = (s.messages[sessionId] ||= []);
+      meetList.push(meetMsg);
+      if (meetList.length > MAX_MESSAGES_PER_SESSION) meetList.splice(0, meetList.length - MAX_MESSAGES_PER_SESSION);
+      const meetPeer = sess.a === me.id ? sess.b : sess.a;
+      pushEvent(s, meetPeer, "message", { sessionId }, notify);
+      return { message: meetMsg, meetLink: claim.link, reused: !claim.created };
+    }
     const msg: Msg = {
       id: newId("m_"), sessionId, from: me.id,
       kind: kind as Msg["kind"], text, at: Date.now(),

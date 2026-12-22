@@ -81,6 +81,11 @@ export interface SessionRec {
   bTypingUntil: number;
   seenByA: number;
   seenByB: number;
+  /** ONE shared Google Meet link for this chat. First valid link wins;
+   *  both buddies join this exact room. Never replaced in-session. */
+  meetLink?: string;
+  meetBy?: string;
+  meetAt?: number;
 }
 
 export type MsgKind = "text" | "gif" | "sticker" | "meet" | "system";
@@ -326,4 +331,18 @@ export function activeFriendDiscussion(
     ((sess.a === x && sess.b === y) || (sess.a === y && sess.b === x)));
   active.sort((m, n) => n.createdAt - m.createdAt);
   return active[0] || null;
+}
+
+/** Claim the session's single shared Meet link. Returns the winning link
+ *  and whether this call created it. Call inside mutate() so CAS makes
+ *  concurrent claims race-safe: the loser retries, sees meetLink set,
+ *  and reuses the winner instead of creating a second room/message. */
+export function claimMeetLink(
+  sess: SessionRec, userId: string, link: string, now = Date.now(),
+): { link: string; created: boolean } {
+  if (sess.meetLink) return { link: sess.meetLink, created: false };
+  sess.meetLink = link;
+  sess.meetBy = userId;
+  sess.meetAt = now;
+  return { link, created: true };
 }
