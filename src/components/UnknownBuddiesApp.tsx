@@ -298,6 +298,7 @@ export default function UnknownBuddiesApp() {
   const [matchingInfo, setMatchingInfo] = useState<MatchingInfo | null>(null);
   const [skills, setSkills] = useState<string[]>([]);
   const [available, setAvailable] = useState(false);
+  const [roleTab, setRoleTab] = useState<"seeker" | "helper">("seeker");
   const [modal, setModal] = useState<Modal>(null);
   const [boardSearch, setBoardSearch] = useState("");
   const [boardModeFilter, setBoardModeFilter] = useState("all");
@@ -1131,6 +1132,11 @@ export default function UnknownBuddiesApp() {
     }
   }, [screen, session, discussionRemainingMs, sync]);
   const inChatFlow = screen === "matching" || screen === "chat" || screen === "ended";
+  function pickMode(m: (typeof MODES)[number]) {
+    const select = () => { setMode(m.id); setRole(m.roles[0].id); setTopic(m.topics[0]); setCustomTopic(""); };
+    if (isPrivateMode(m.id) && !canUsePrivate(ageBandRef.current)) { select(); openGate("private", select); }
+    else select();
+  }
   const openerList = ICEBREAKERS[session?.mode || mode] || ICEBREAKERS["help-exchange"];
   const opener = openerList[openerIdx % openerList.length];
 
@@ -1206,9 +1212,60 @@ export default function UnknownBuddiesApp() {
     }
   };
 
-  const tourItems = uiLang === "bn"
-    ? ["কে অনলাইনে দেখুন","আমার দক্ষতা লিখুন","মোড বাছুন","বয়স ও নিয়ম","ম্যাচ পান","অনুরোধ নিন","সেশন চালান","দয়ার দেয়াল","বড় ইমোজি","GIF পাঠান","ভিডিও কল","বন্ধু যোগ করুন"]
-    : ["See who's online","List my skills","Pick a mode","Age & rules","Get matched","Claim a request","Run a session","Kindness Wall","Big emoji pop","Send a GIF","Video call","Add a friend"];
+
+
+  // Helper / Seeker panels live up top, not at the far bottom: stacked in
+  // the desktop left rail under the heading, tabbed near the top on
+  // mobile/tablet (CSS shows only one copy per breakpoint).
+  const helperPanel = (
+    <div className="role-section helper">
+      <div className="role-head">
+        <div className="role-badge"><Icon name="heart" size={20} anim="pulse" /></div>
+        <div><h3>{t.asHelper}</h3><p>{t.skillsHint}</p></div>
+      </div>
+      <p className="role-stats">
+        <span className="live-dot" /> {online === null ? helpersOnline : Math.min(helpersOnline, online)} {t.helpersOnline}
+        {" · "}{online === null ? waitingPeople : Math.min(waitingPeople, online)} {t.waiting}
+        {" · "}7 {t.mode}
+      </p>
+      <div className="tile-grid">
+        <button className="tile wide" onClick={() => setModal("skills")}>
+          <span className="tile-icon ti-skills"><Icon name="tool" size={20} anim="nudge" /></span>
+          <span><span className="tile-title">{t.mySkills}</span>
+          <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${skills.length ? skills.slice(0, 3).join(", ") + (skills.length > 3 ? "…" : "") : t.skillsHint} · ${available ? "Available" : "Off"}`}</span></span>
+          <span className="chev"><Icon name="chevron" size={18} /></span>
+        </button>
+      </div>
+    </div>
+  );
+  const seekerPanel = (
+    <div className="role-section seeker">
+      <div className="role-head">
+        <div className="role-badge"><Icon name="search" size={20} anim="nudge" /></div>
+        <div><h3>{t.asSeeker}</h3><p>{t.boardHint}</p></div>
+      </div>
+      <div className="tile-grid">
+        <button className="tile wide" onClick={() => setModal("board")}>
+          <span className="tile-icon ti-board"><Icon name="clipboard" size={20} /></span>
+          <span><span className="tile-title">{t.liveBoard}</span>
+          <span className="tile-meta">{board.slice(0, 3).map((b) => `${b.skill} (${b.online})`).join(" · ") || t.boardHint}</span></span>
+          <span className="chev"><Icon name="chevron" size={18} /></span>
+        </button>
+        <button className="tile" onClick={() => setModal("mode")}>
+          <span className="tile-icon ti-modes"><ModeIcon modeId={modeDef.id} size={20} /></span>
+          <span><span className="tile-title">{t.mode}: {modeDef[uiLang]}</span>
+          <span className="tile-meta">{phaseLabel(modeDef.phase)}</span></span>
+          <span className="chev"><Icon name="chevron" size={18} /></span>
+        </button>
+        <button className="tile" onClick={() => { setModal("friends"); loadFriends(); }}>
+          <span className="tile-icon ti-friends"><Icon name="users" size={20} anim="float" /></span>
+          <span><span className="tile-title">{t.myFriends}</span>
+          <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${friends.length} · ${friends.filter((f) => f.online).length} online`}</span></span>
+          <span className="chev"><Icon name="chevron" size={18} /></span>
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className={`shell ${reducedMotion ? "reduced-motion" : ""}`} data-theme={theme} data-screen={screen}>
@@ -1278,19 +1335,11 @@ export default function UnknownBuddiesApp() {
             <div className="logo-orb"><BrandMark size={46} /></div>
             <div><strong>UnknownBuddy</strong><small>{t.tagline}</small></div>
           </div>
-          <h1>{uiLang === "bn" ? <>একটি অ্যাপ।<br />সাহায্যের<br />সাতটি <span className="grad-text">উপায়।</span></> : <>One app.<br />Seven ways<br />to <span className="grad-text">help.</span></>}</h1>
+          <h1>{uiLang === "bn" ? <>একটি অ্যাপ।<br />সাহায্যের<br />সাতটি <span className="grad-text">উপায়।</span></> : <>Need help?<br />Find a <span className="grad-text">buddy.</span></>}</h1>
           <p className="lede">{uiLang === "bn"
             ? "অজ্ঞাতভাবে একজন বন্ধুর সাথে মিলুন — সাহায্য, পড়াশোনা, দক্ষতা বিনিময়, মক ইন্টারভিউ আরো অনেক কিছু। সাইনআপ নেই, চ্যাট অস্থায়ী।"
-            : "Get matched anonymously with one buddy at a time — for help, study focus, skill swaps, mock interviews and more. No signup, chats are temporary."}</p>
-          <div className="tour-card">
-            <h2>{uiLang === "bn" ? "কীভাবে কাজ করে" : "How it works"}</h2>
-            <p className="sub">{uiLang === "bn" ? "এক নজরে পুরো যাত্রা" : "The whole journey at a glance"}</p>
-            <ul>
-              {tourItems.map((item, i) => (
-                <li key={item}><span className={`tour-dot ${i < 4 ? "done" : ""}`}>{i < 4 ? <Icon name="check" size={12} /> : ""}</span>{item}</li>
-              ))}
-            </ul>
-          </div>
+            : "UnknownBuddy matches you anonymously with one buddy — to get help or give help with study, skills, interviews and local advice. Free, no sign-up."}</p>
+          <div className="rail-roles">{seekerPanel}{helperPanel}</div>
           <p className="note">{t.strictNote}</p>
         </aside>
 
@@ -1339,60 +1388,42 @@ export default function UnknownBuddiesApp() {
             <section className="screen">
               <div className="home-scroll">
               <div className="dash-hero">
-                <h2>{uiLang === "bn" ? <>বন্ধুরা,<br /><span className="grad-text">বন্ধুদের সাহায্যে।</span></> : <>Buddies,<br />helping <span className="grad-text">buddies.</span></>}</h2>
-                <p>{t.tagline} {t.strictNote}</p>
-              </div>
-
-              <div className="role-section helper">
-                <div className="role-head">
-                  <div className="role-badge"><Icon name="heart" size={22} anim="pulse" /></div>
-                  <div><h3>{t.asHelper}</h3><p>{t.skillsHint}</p></div>
-                </div>
-                <div className="dash-stats">
-                  <div className="dash-stat"><div className="v"><span className="live-dot" />{online === null ? helpersOnline : Math.min(helpersOnline, online)}</div><div className="k">{t.helpersOnline}</div></div>
-                  <div className="dash-stat"><div className="v">{online === null ? waitingPeople : Math.min(waitingPeople, online)}</div><div className="k">{t.waiting}</div></div>
-                  <div className="dash-stat"><div className="v">7</div><div className="k">{t.mode}</div></div>
-                </div>
-                <div className="tile-grid">
-                  <button className="tile wide" onClick={() => setModal("skills")}>
-                    <span className="tile-icon ti-skills"><Icon name="tool" size={22} anim="nudge" /></span>
-                    <span><span className="tile-title">{t.mySkills}</span>
-                    <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${skills.length ? skills.slice(0, 3).join(", ") + (skills.length > 3 ? "…" : "") : t.skillsHint} · ${available ? "Available" : "Off"}`}</span></span>
-                    <span className="chev"><Icon name="chevron" size={18} /></span>
-                  </button>
+                <p className="hero-eyebrow">{uiLang === "bn" ? "ফ্রি · সাইনআপ নেই · অজ্ঞাত" : "Free · No sign-up · Anonymous"}</p>
+                <h2>{uiLang === "bn" ? <>সাহায্য দরকার?<br />নাকি <span className="grad-text">সাহায্য করতে পারবেন?</span></> : <>Need help?<br />Or can you <span className="grad-text">help someone?</span></>}</h2>
+                <p>{uiLang === "bn" ? "UnknownBuddy আপনাকে একজন বন্ধুর সাথে মিলিয়ে দেয় — পড়াশোনা, দক্ষতা শেখা, মক ইন্টারভিউ, নতুন জায়গায় পরামর্শ আরো অনেক কিছুর জন্য।" : "UnknownBuddy matches you with one buddy for study, learning a skill, mock interviews, local advice and more."}</p>
+                <ol className="how-steps">
+                  <li><b>1</b>{uiLang === "bn" ? "কী দরকার বাছুন" : "Pick what you need"}</li>
+                  <li><b>2</b>{uiLang === "bn" ? "Find my buddy চাপুন" : "Tap Find my buddy"}</li>
+                  <li><b>3</b>{uiLang === "bn" ? "বন্ধুর সাথে চ্যাট করুন" : "Chat with your buddy"}</li>
+                </ol>
+                <div className="intent-row">
+                  <button className={role === modeDef.roles[0].id ? "intent-btn on" : "intent-btn"} onClick={() => { setRoleTab("seeker"); setRole(modeDef.roles[0].id); document.getElementById("find-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Icon name="search" size={18} /> {uiLang === "bn" ? "আমার সাহায্য দরকার" : "I need help"}</button>
+                  <button className={role === modeDef.roles[1].id ? "intent-btn on" : "intent-btn"} onClick={() => { setRoleTab("helper"); setRole(modeDef.roles[1].id); document.getElementById("find-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Icon name="heart" size={18} /> {uiLang === "bn" ? "আমি সাহায্য করতে পারি" : "I can help"}</button>
                 </div>
               </div>
-
-              <div className="role-section seeker">
-                <div className="role-head">
-                  <div className="role-badge"><Icon name="search" size={22} anim="nudge" /></div>
-                  <div><h3>{t.asSeeker}</h3><p>{t.boardHint}</p></div>
+              <section className="role-tabs-wrap" aria-label={`${t.asSeeker} / ${t.asHelper}`}>
+                <div className="role-tabs" role="tablist">
+                  <button role="tab" aria-selected={roleTab === "seeker"} className={roleTab === "seeker" ? "on" : ""} onClick={() => setRoleTab("seeker")}><Icon name="search" size={16} /> {t.asSeeker}</button>
+                  <button role="tab" aria-selected={roleTab === "helper"} className={roleTab === "helper" ? "on" : ""} onClick={() => setRoleTab("helper")}><Icon name="heart" size={16} /> {t.asHelper}</button>
                 </div>
-                <div className="tile-grid">
-                  <button className="tile wide" onClick={() => setModal("board")}>
-                    <span className="tile-icon ti-board"><Icon name="clipboard" size={22} /></span>
-                    <span><span className="tile-title">{t.liveBoard}</span>
-                    <span className="tile-meta">{board.slice(0, 3).map((b) => `${b.skill} (${b.online})`).join(" · ") || t.boardHint}</span></span>
-                    <span className="chev"><Icon name="chevron" size={18} /></span>
-                  </button>
-                  <button className="tile" onClick={() => setModal("mode")}>
-                    <span className="tile-icon ti-modes"><ModeIcon modeId={modeDef.id} size={22} /></span>
-                    <span><span className="tile-title">{t.mode}: {modeDef[uiLang]}</span>
-                    <span className="tile-meta">{phaseLabel(modeDef.phase)}</span></span>
-                    <span className="chev"><Icon name="chevron" size={18} /></span>
-                  </button>
-                  <button className="tile" onClick={() => { setModal("friends"); loadFriends(); }}>
-                    <span className="tile-icon ti-friends"><Icon name="users" size={22} anim="float" /></span>
-                    <span><span className="tile-title">{t.myFriends}</span>
-                    <span className="tile-meta">{ageBand === "14-17" ? t.privateBadge : `${friends.length} · ${friends.filter((f) => f.online).length} online`}</span></span>
-                    <span className="chev"><Icon name="chevron" size={18} /></span>
-                  </button>
+                {roleTab === "seeker" ? seekerPanel : helperPanel}
+              </section>
+              <section className="quick-modes" aria-label={uiLang === "bn" ? "একটি উপায় বাছুন" : "Choose how"}>
+                <div className="quick-head"><h3>{uiLang === "bn" ? "কীভাবে সাহায্য চান?" : "What do you need?"}</h3><span>{uiLang === "bn" ? "একটিতে ট্যাপ করুন" : "Tap one"}</span></div>
+                <div className="quick-grid">
+                  {MODES.map((m) => (
+                    <button key={m.id} className={`quick-mode ${mode === m.id ? "selected" : ""}`} aria-pressed={mode === m.id} onClick={() => pickMode(m)}>
+                      <span className="qm-icon"><ModeIcon modeId={m.id} size={21} /></span>
+                      <span className="qm-text"><b>{m[uiLang]}</b><small>{uiLang === "bn" ? m.taglineBn : m.taglineEn}</small></span>
+                      <span className="qm-age">{isPrivateMode(m.id) ? "18+" : "14+"}</span>
+                    </button>
+                  ))}
                 </div>
-              </div>
+              </section>
 
-              <section className="session-card">
+              <section className="session-card" id="find-card">
                 <div className="session-head">
-                  <h3>{uiLang === "bn" ? "যখন প্রস্তুত, তখনই" : "Ready when you are"}</h3>
+                  <h3>{uiLang === "bn" ? "বন্ধু খুঁজুন" : "Find your buddy"}</h3>
                   <span className="session-pill"><ModeIcon modeId={modeDef.id} size={15} /> {modeDef[uiLang]}</span>
                 </div>
                 <p className="session-summary">{uiLang === "bn" ? modeDef.taglineBn : modeDef.taglineEn}</p>
@@ -1478,6 +1509,16 @@ export default function UnknownBuddiesApp() {
                   <a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/safety">Safety</a>
                 </nav>
               </section>
+              </div>
+              <div className="sticky-find">
+                <div className="sticky-summary"><b>{modeDef[uiLang]}</b><span>{mode === "kindness-wall" ? t.publicBadge : `${customTopic.trim() || topic} · ${modeDef.roles.find((r) => r.id === role)?.[uiLang] || ""}`}</span></div>
+                {ageBand === "14-17" && isPrivateMode(mode) ? (
+                  <button className="sticky-btn" onClick={() => openWall()}><Icon name="heart" size={19} /> {t.wallTitle}</button>
+                ) : (
+                  <button className="sticky-btn" disabled={busy === "start"} onClick={() => startRequest()}>
+                    {busy === "start" ? <Spinner /> : mode === "kindness-wall" ? <><Icon name="heart" size={19} /> {t.wallTitle}</> : <><Icon name="search" size={19} /> {t.findBuddy}</>}
+                  </button>
+                )}
               </div>
             </section>
           )}

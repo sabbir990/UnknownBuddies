@@ -1004,3 +1004,118 @@ button:active .ui-icon { transform: scale(.92); }
 }
 
 .meet-send-btn { background: linear-gradient(135deg, #e11d48, #dc2626); color: #fff; width: 100%; }
+
+/* Newbie-friendly home (2026-12-23 feedback): clear hero, visible modes,
+   Find card before helper/seeker tiles, sticky Find bar. */
+.home-scroll{display:flex;flex-direction:column}
+.dash-hero{order:1}.quick-modes{order:2}.session-card{order:3;scroll-margin-top:12px}
+.role-section.helper{order:4}.role-section.seeker{order:5}
+.hero-eyebrow{font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:12px;color:var(--good-text);margin:0 0 8px!important}
+.how-steps{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0;margin:16px 0 0}
+.how-steps li{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted);background:var(--panel);border:1px solid var(--stroke);border-radius:14px;padding:10px}
+.how-steps b{width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--grad2);color:#fff}
+.intent-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.intent-btn{min-height:54px;border-radius:16px;border:1.5px solid var(--stroke);background:var(--panel);font-weight:900;font-size:15.5px;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px}
+.intent-btn.on{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 12px 28px color-mix(in srgb,var(--a4) 34%,transparent)}
+.quick-modes{margin-top:16px}
+.quick-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+.quick-head h3{margin:0;font-size:17px;font-weight:900}.quick-head span{color:var(--muted);font-size:13px;font-weight:700}
+.quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.quick-mode{min-height:72px;text-align:left;display:flex;align-items:center;gap:10px;padding:12px;border-radius:17px;border:1.5px solid var(--stroke);background:var(--panel);position:relative}
+.quick-mode:last-child{grid-column:1/-1;min-height:62px}
+.quick-mode.selected{border-color:var(--a1);background:color-mix(in srgb,var(--a1) 16%,var(--panel));box-shadow:0 0 0 2px color-mix(in srgb,var(--a1) 35%,transparent)}
+.qm-icon{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:13px;background:color-mix(in srgb,var(--a2) 18%,transparent)}
+.qm-text{display:flex;flex-direction:column;gap:2px;min-width:0}.qm-text b{font-size:14.5px;line-height:1.15}.qm-text small{color:var(--muted);font-size:11.5px;line-height:1.3}
+.qm-age{margin-left:auto;flex:none;font-size:10.5px;font-weight:900;padding:3px 7px;border-radius:99px;background:var(--inset);border:1px solid var(--stroke)}
+.sticky-find{flex:none;display:flex;align-items:center;gap:12px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--stroke);background:color-mix(in srgb,var(--modal1) 88%,transparent);backdrop-filter:blur(16px);z-index:5}
+.sticky-summary{display:flex;flex-direction:column;min-width:0;flex:1}.sticky-summary b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sticky-summary span{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sticky-btn{min-height:56px;flex:1.25;border:0;border-radius:16px;background:var(--grad);color:#fff;font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 12px 30px color-mix(in srgb,var(--a4) 38%,transparent);padding:14px 16px}
+.sticky-btn:disabled{opacity:.5}
+@media(max-width:640px){
+ .how-steps{grid-template-columns:1fr;gap:6px}.how-steps li{padding:8px 10px}
+ .quick-grid{grid-template-columns:1fr 1fr}.quick-mode{min-height:78px;padding:10px}.qm-text small{display:none}.qm-icon{width:36px;height:36px}
+ .sticky-summary{display:none}.sticky-btn{flex:1;min-height:60px;font-size:18px}
+ .feedback-strip{padding:8px 12px}
+}
+
+/* Thinner home (2026-12-23): same clear service + sticky Find, far less
+   visual weight. Flat surfaces, hairlines, more air, narrower column. */
+.home-scroll{width:100%;max-width:600px;margin:0 auto;padding:26px 24px 34px;gap:0}
+.dash-hero h2{font-size:clamp(24px,4.4vw,30px);font-weight:850;line-height:1.18}
+.dash-hero p{font-size:14.5px;line-height:1.6;margin-top:10px;max-width:46ch}
+.hero-eyebrow{font-size:11px;font-weight:800;margin:0 0 10px!important}
+.how-steps{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:16px}
+.how-steps li{background:none;border:0;border-radius:0;padding:0;font-size:12.5px;font-weight:650;gap:7px}
+.how-steps b{width:19px;height:19px;font-size:11px;background:none;color:var(--good-text);border:1px solid color-mix(in srgb,var(--good-text) 45%,transparent)}
+.intent-row{gap:8px;margin-top:18px}
+.intent-btn{min-height:46px;padding:10px;border-radius:13px;border-width:1px;background:transparent;font-size:14.5px;font-weight:800}
+.intent-btn.on{box-shadow:none}
+.quick-modes{margin-top:30px}
+.quick-head{margin-bottom:6px}
+.quick-head h3{font-size:15px;font-weight:850}
+.quick-head span{font-size:12px;font-weight:600}
+.quick-grid{gap:0;border-top:1px solid var(--stroke)}
+.quick-mode,.quick-mode:last-child{min-height:52px;padding:9px 8px;border:0;border-bottom:1px solid var(--stroke);border-radius:0;background:transparent;gap:9px}
+.quick-mode:last-child{grid-column:auto}
+.quick-mode.selected{background:color-mix(in srgb,var(--a1) 10%,transparent);box-shadow:inset 2px 0 0 var(--a1)}
+.qm-icon{width:30px;height:30px;border-radius:9px;background:transparent}
+.qm-text b{font-size:13.5px;font-weight:750}
+.qm-text small{display:none}
+.qm-age{font-size:10px;font-weight:750;padding:0;background:none;border:0;color:var(--faint)}
+.session-card{margin-top:30px;padding:0;border:0;border-radius:0;background:transparent}
+.session-head h3{font-size:15px;font-weight:850}
+.session-pill{border:0;background:color-mix(in srgb,var(--a1) 14%,transparent);font-weight:750;padding:4px 9px}
+.session-summary{font-size:13px;margin-top:5px}
+.field-label{margin:18px 0 8px;font-size:11.5px}
+.segmented{border-radius:12px;padding:3px;background:transparent}
+.segmented button{padding:8px 4px;border-radius:9px;font-size:14px}
+.segmented button.selected{box-shadow:none;transform:none}
+.chip-grid{gap:6px}
+.chip{padding:7px 12px;background:transparent;font-size:13.5px}
+.chip.selected{box-shadow:none;transform:none}
+.session-card input[type="text"],.session-card>input{height:42px}
+.confirm-card{padding:11px 13px;border-radius:13px;background:transparent}
+.confirm-card.scope{margin-top:14px;padding:13px 15px;min-height:52px}
+.start-btn{padding:14px;border-radius:14px;font-size:16px;box-shadow:none}
+.role-section,.role-section.helper,.role-section.seeker{margin-top:32px;padding:0;border:0;border-radius:0;background:transparent}
+.role-head{margin-bottom:4px;gap:8px}
+.role-badge{width:30px;height:30px;border-radius:9px}
+.helper .role-badge,.seeker .role-badge{background:transparent}
+.role-head h3{font-size:15px;font-weight:850}
+.role-head p{font-size:12px}
+.tile-grid{gap:0;margin-top:2px;border-top:1px solid var(--stroke)}
+.tile{min-height:56px;padding:10px 8px;border:0;border-bottom:1px solid var(--stroke);border-radius:0;background:transparent;gap:10px}
+.tile:hover{transform:none}
+.tile-icon{width:34px;height:34px;border-radius:10px}
+.tile-title{font-size:14px;font-weight:800}
+.tile-meta{font-size:12px;-webkit-line-clamp:1}
+.tour-card{background:transparent;border-color:transparent;box-shadow:none}
+.sticky-find{padding:9px 16px calc(9px + env(safe-area-inset-bottom))}
+.sticky-btn{min-height:52px;border-radius:14px;font-size:16px;font-weight:850;box-shadow:none;padding:12px 16px}
+@media(max-width:640px){
+ .home-scroll{padding:20px 18px 28px}
+ .dash-hero h2{font-size:25px}
+ .how-steps{gap:5px 14px}
+ .quick-mode,.quick-mode:last-child{min-height:50px;padding:8px 6px}
+ .qm-icon{width:28px;height:28px}
+ .sticky-btn{min-height:54px;font-size:16.5px}
+ .role-section{margin-top:28px;padding:0}
+ .session-card{padding:0}
+}
+
+/* Helper/Seeker up top (2026-12-23): desktop left rail under the heading,
+   mobile/tablet tabs right under the hero. Never far bottom. */
+.home-scroll .dash-hero{order:1}.role-tabs-wrap{order:2}.home-scroll .quick-modes{order:3}.home-scroll .session-card{order:4}
+.role-tabs-wrap{margin-top:26px}
+.role-tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid var(--stroke);border-radius:12px}
+.role-tabs button{min-height:42px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;gap:7px}
+.role-tabs button.on{background:color-mix(in srgb,var(--a1) 16%,transparent);color:var(--text)}
+.role-tabs-wrap .role-section{margin-top:16px}
+.role-stats{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--muted);font-size:12.5px;font-weight:650;margin:8px 0 2px}
+.rail-roles{display:flex;flex-direction:column;gap:20px;min-height:0;overflow-y:auto;padding-right:2px}
+.rail-roles .role-section{margin-top:0}
+.rail-roles .tile{min-height:50px;padding:8px 6px}
+.rail{justify-content:flex-start;padding-top:clamp(10px,3vh,28px)}
+.rail h1{font-size:clamp(32px,min(3.8vw,6vh),50px)}
+@media(min-width:1024px){.role-tabs-wrap{display:none}}
+@media(max-width:1023px){.rail-roles{display:none}}
